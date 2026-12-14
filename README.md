@@ -56,3 +56,4 @@ Without those two variables a deployed site cannot keep posts.
 - There is no login. Limits are per browser, so clearing cookies gets round them.
   Add phone login or a captcha if spam starts.
 # Drop-Update
+# Drop-Update
