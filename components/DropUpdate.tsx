@@ -220,6 +220,10 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
         )}
       </main>
 
+      <footer className="wrap">
+        <p>Built by <a href="https://natedanbury.vercel.app">Danbury</a></p>
+      </footer>
+
       <nav className="dock">
         <div>
           <button type="button" id="surprise" onClick={carryMeGo}>Carry me go</button>

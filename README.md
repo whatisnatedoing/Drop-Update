@@ -55,5 +55,3 @@ Without those two variables a deployed site cannot keep posts.
 - Three reports hide a post. Two reports hide a photo. Nothing screens photos before they appear.
 - There is no login. Limits are per browser, so clearing cookies gets round them.
   Add phone login or a captcha if spam starts.
-# Drop-Update
-# Drop-Update
