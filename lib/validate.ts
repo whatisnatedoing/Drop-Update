@@ -1,7 +1,7 @@
 import { ENTRY, FOOD, STATES, TYPES } from "./constants";
 import { addDays, daysBetween, partyDay } from "./date";
 import { UserError } from "./errors";
-import type { Entry, Food, NewEvent } from "./types";
+import type { Entry, Food, NewEvent, NewOffer, OfferKind } from "./types";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const isDate = (s: string) => DATE.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().startsWith(s);
@@ -40,4 +40,44 @@ export function parseNewEvent(body: unknown): NewEvent {
   if (daysBetween(e.starts, e.ends) > 31) throw new UserError("One update can cover 31 days at most.");
   if (e.ends < partyDay() || e.starts > addDays(partyDay(), 90)) throw new UserError("Check the date.");
   return e;
+}
+
+const clean = (value: unknown) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "");
+
+/** The name other people see. */
+export function parseName(value: unknown) {
+  const name = clean(value);
+  if (name.length < 2 || name.length > 30) throw new UserError("Use a name between 2 and 30 letters.");
+  return name;
+}
+
+export function parseNewOffer(body: unknown): NewOffer {
+  const o = (body ?? {}) as Record<string, unknown>;
+  const text = (key: string, label: string, max: number, min = 0) => {
+    const v = typeof o[key] === "string" ? (o[key] as string).trim() : "";
+    if (v.length < min || v.length > max) throw new UserError(`Check the ${label}.`);
+    return v;
+  };
+  const kind = text("kind", "kind", 4, 1) as OfferKind;
+  if (kind !== "have" && kind !== "need") throw new UserError("Choose I get or I dey find.");
+  const state = text("state", "state", 30, 1);
+  if (!STATES.includes(state)) throw new UserError("Choose a state.");
+  const hours = Number(o.hours);
+  if (hours !== 1 && hours !== 3 && hours !== 6) throw new UserError("Choose how long it will last.");
+  return {
+    kind,
+    what: text("what", "food", 60, 2),
+    note: text("note", "note", 200),
+    state,
+    area: text("area", "area", 80, 2),
+    place: text("place", "pickup spot", 300),
+    hours,
+  };
+}
+
+/** Free text sent with a ping. */
+export function parseMessage(value: unknown, label: string, max: number, min = 0) {
+  const v = typeof value === "string" ? value.trim() : "";
+  if (v.length < min || v.length > max) throw new UserError(`Check the ${label}.`);
+  return v;
 }

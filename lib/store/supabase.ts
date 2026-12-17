@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { UserError } from "../errors";
-import type { EventItem } from "../types";
+import type { EventItem, Notices, Offer } from "../types";
 import type { Store } from "./types";
 
 type Row = Omit<EventItem, "photos"> & { photos: { id: string; file: string; mine: boolean }[] };
@@ -50,5 +50,18 @@ export function supabaseStore(url: string, secretKey: string): Store {
     },
     reportPhoto: async (photoId, device) => void (await rpc("report_photo", { p_photo: photoId, p_device: device })),
     removePhoto: async (photoId, device) => erase(await rpc<string[]>("remove_photo", { p_photo: photoId, p_device: device })),
+
+    food: async (user) => (await rpc<Offer[] | null>("food_feed", { p_user: user })) ?? [],
+    addOffer: async (offer, who) => void (await rpc("add_offer", { p: offer, p_user: who.id, p_name: who.name })),
+    ping: async (offerId, who, message, place) =>
+      void (await rpc("ping_offer", { p_offer: offerId, p_user: who.id, p_name: who.name, p_message: message, p_place: place })),
+    answer: async (pingId, user, approve, place) =>
+      void (await rpc("answer_ping", { p_ping: pingId, p_user: user, p_approve: approve, p_place: place })),
+    cancelPing: async (pingId, user) => void (await rpc("cancel_ping", { p_ping: pingId, p_user: user })),
+    closeOffer: async (id, user) => void (await rpc("close_offer", { p_id: id, p_user: user })),
+    removeOffer: async (id, user) => void (await rpc("remove_offer", { p_id: id, p_user: user })),
+    reportOffer: async (id, user) => void (await rpc("report_offer", { p_id: id, p_user: user })),
+    notices: async (user) => await rpc<Notices>("notices", { p_user: user }),
+    markRead: async (user) => void (await rpc("mark_notices_read", { p_user: user })),
   };
 }

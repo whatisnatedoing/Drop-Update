@@ -72,10 +72,6 @@ __turbopack_context__.s([
     ()=>ENTRY,
     "FOOD",
     ()=>FOOD,
-    "LEVELS",
-    ()=>LEVELS,
-    "REACTIONS",
-    ()=>REACTIONS,
     "STATES",
     ()=>STATES,
     "TYPES",
@@ -140,42 +136,6 @@ const ENTRY = {
     ticket: "Ticket",
     invite: "Invite only"
 };
-const REACTIONS = [
-    [
-        "fire",
-        "Vibe mad"
-    ],
-    [
-        "food",
-        "Food sweet"
-    ],
-    [
-        "dance",
-        "Dancing"
-    ],
-    [
-        "queue",
-        "Long queue"
-    ]
-];
-const LEVELS = [
-    [
-        0,
-        "JJC"
-    ],
-    [
-        3,
-        "Outside"
-    ],
-    [
-        10,
-        "Odogwu of Enjoyment"
-    ],
-    [
-        25,
-        "Chairman of Chairmen"
-    ]
-];
 }),"[project]/lib/date.ts [app-rsc] (ecmascript)",((__turbopack_context__) => {
 
 
@@ -609,7 +569,7 @@ var mod = __turbopack_context__.x("node:crypto", () => require("node:crypto"));
 module.exports = mod;
 }),"[project]/app/icon.svg (static in ecmascript, tag client)",((__turbopack_context__) => {
 
-__turbopack_context__.v("/_next/static/media/icon.0028xovirpt2u.svg" + (globalThis["NEXT_CLIENT_ASSET_SUFFIX"] || ''));}),"[project]/app/page.tsx [app-rsc] (ecmascript, Next.js Server Component)",(function(__turbopack_context__){
+__turbopack_context__.v("/_next/static/media/icon.2bnl6kywpvtpc.svg" + (globalThis["NEXT_CLIENT_ASSET_SUFFIX"] || ''));}),"[project]/app/page.tsx [app-rsc] (ecmascript, Next.js Server Component)",(function(__turbopack_context__){
 
 __turbopack_context__.n(__turbopack_context__.i("[project]/app/page.tsx [app-rsc] (ecmascript)"));
 })];

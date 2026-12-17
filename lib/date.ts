@@ -28,3 +28,21 @@ export function clock(t: string) {
   const [h, m] = t.split(":").map(Number);
   return `${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""}${h < 12 ? "am" : "pm"}`;
 }
+
+/** "5m ago", "2h ago". Only call in the browser after load, because it depends on the clock. */
+export function ago(iso: string) {
+  const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+  if (m < 1) return "now";
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  return h < 24 ? `${h}h ago` : `${Math.floor(h / 24)}d ago`;
+}
+
+/** "1h 20m left". */
+export function left(iso: string) {
+  const m = Math.round((Date.parse(iso) - Date.now()) / 60000);
+  if (m <= 0) return "Ending";
+  if (m < 60) return `${m}m left`;
+  const h = Math.floor(m / 60);
+  return m % 60 ? `${h}h ${m % 60}m left` : `${h}h left`;
+}

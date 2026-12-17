@@ -1,0 +1,100 @@
+"use client";
+
+import { useState } from "react";
+import { ago, left } from "@/lib/date";
+import { mapsUrl, splitPlace } from "@/lib/place";
+import type { Offer, PingItem } from "@/lib/types";
+import Icon from "./Icon";
+
+export interface OfferActions {
+  ping: (offer: Offer) => void;
+  cancel: (offer: Offer) => void;
+  answer: (offer: Offer, ping: PingItem, approve: boolean) => void;
+  close: (offer: Offer) => void;
+  remove: (offer: Offer) => void;
+  report: (offer: Offer) => void;
+}
+
+/** A pickup spot, with a Maps button. Only ever shown to the owner and the person they approved. */
+function Spot({ label, place, state }: { label: string; place: string; state: string }) {
+  const { text } = splitPlace(place);
+  return (
+    <div className="spot">
+      <div>
+        <span>{label}</span>
+        <p>{text || "Location link"}</p>
+      </div>
+      <a className="pill round" href={mapsUrl(place, state)} target="_blank" rel="noopener noreferrer" aria-label="Open in Maps" title="Open in Maps"><Icon name="map" /></a>
+    </div>
+  );
+}
+
+export default function OfferCard({ offer: o, index, actions }: { offer: Offer; index: number; actions: OfferActions }) {
+  const [armed, setArmed] = useState(false);
+  const have = o.kind === "have";
+  const mine = o.my_ping;
+
+  return (
+    <article className="event offer" style={{ "--i": Math.min(index, 6) } as React.CSSProperties}>
+      <div className="top">
+        <span className={`kind ${o.kind}`}>{have ? "I get" : "I dey find"}</span>
+        <span>{o.owner_name}</span>
+        <span className="ends">{left(o.expires_at)}</span>
+      </div>
+      <h3>{o.what}</h3>
+      <p className="where"><Icon name="pin" size={18} /><span>{o.area}, {o.state}</span></p>
+      {o.note && <p className="note">{o.note}</p>}
+
+      {o.mine ? (
+        <>
+          {o.pings.length === 0 ? (
+            <p className="note">{have ? "No request yet. You go see am here when person pings." : "Nobody don answer yet. You go see am here."}</p>
+          ) : (
+            <ul className="pings">
+              {o.pings.map((g) => (
+                <li key={g.id}>
+                  <div className="who">
+                    <b>{g.from_name}</b>
+                    <span>{ago(g.created_at)}</span>
+                    {g.status !== "pending" && <span className={`state ${g.status}`}>{g.status === "approved" ? (have ? "Approved" : "Accepted") : "Declined"}</span>}
+                  </div>
+                  {g.message && <p className="quote">“{g.message}”</p>}
+                  {!have && g.place && <Spot label={`${g.from_name} dey collect from`} place={g.place} state={o.state} />}
+                  {have && g.status === "approved" && <Spot label="Spot you shared" place={g.place} state={o.state} />}
+                  {g.status === "pending" && (
+                    <div className="row">
+                      <button type="button" className="pill go" onClick={() => actions.answer(o, g, true)}>{have ? "Approve" : "Accept"}</button>
+                      <button type="button" className="pill" onClick={() => actions.answer(o, g, false)}>Decline</button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="row">
+            <button type="button" className="pill" onClick={() => actions.close(o)}>E don finish</button>
+            <button type="button" className="link small spread" onClick={() => (armed ? actions.remove(o) : setArmed(true))}>{armed ? "Tap again to delete" : "Delete"}</button>
+          </div>
+        </>
+      ) : mine ? (
+        <>
+          {mine.status === "pending" && <p className="status wait">Waiting for {o.owner_name} to answer.</p>}
+          {mine.status === "approved" && (have
+            ? <Spot label={`${o.owner_name} approve you. Pickup spot`} place={mine.place} state={o.state} />
+            : <p className="status ok">{o.owner_name} accept. Go meet am.</p>)}
+          {mine.status === "declined" && <p className="status no">{o.owner_name} no fit do this one. Try another post.</p>}
+          {!have && mine.status !== "declined" && mine.place && <Spot label="Spot you shared" place={mine.place} state={o.state} />}
+          <div className="row">
+            {mine.status !== "declined" && <button type="button" className="pill" onClick={() => actions.cancel(o)}>Cancel ping</button>}
+            <button type="button" className="link small spread" onClick={() => (armed ? actions.report(o) : setArmed(true))}>{armed ? "Tap again to report" : "Report"}</button>
+          </div>
+        </>
+      ) : (
+        <div className="row">
+          <button type="button" className="pill go" onClick={() => actions.ping(o)}>{have ? "I wan collect" : "I get am"}</button>
+          <button type="button" className="link small spread" onClick={() => (armed ? actions.report(o) : setArmed(true))}>{armed ? "Tap again to report" : "Report"}</button>
+        </div>
+      )}
+    </article>
+  );
+}

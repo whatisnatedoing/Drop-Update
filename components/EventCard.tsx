@@ -1,14 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { ENTRY, FOOD, REACTIONS, TYPES } from "@/lib/constants";
+import { ENTRY, FOOD } from "@/lib/constants";
 import { clock, dayMonth, weekdayName } from "@/lib/date";
-import type { EventItem, ReactionKind, VoteKind } from "@/lib/types";
+import type { EventItem, VoteKind } from "@/lib/types";
 import Icon from "./Icon";
 
 export interface CardActions {
   vote: (event: EventItem, kind: VoteKind) => void;
-  react: (event: EventItem, kind: ReactionKind) => void;
+  go: (event: EventItem) => void;
   remove: (event: EventItem) => void;
   report: (event: EventItem) => void;
   snap: (event: EventItem) => void;
@@ -18,91 +18,75 @@ export interface CardActions {
 const mapUrl = (e: EventItem) =>
   e.link || "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent([e.place, e.area, e.state, "Nigeria"].filter(Boolean).join(", "));
 
-export default function EventCard({ event: e, today, picked, actions }: {
+export default function EventCard({ event: e, today, index, actions }: {
   event: EventItem;
   today: string;
-  picked: boolean;
+  index: number;
   actions: CardActions;
 }) {
   const [armed, setArmed] = useState(false);
   const onNow = e.starts <= today && e.ends >= today;
   const over = onNow && e.don > e.dey;
   const going = e.my_r.includes("go");
-  const when = [clock(e.start_time), e.ends !== e.starts ? `till ${dayMonth(e.ends)}` : ""].filter(Boolean).join(", ");
-  const message = [e.title, [e.place, e.area, e.state].filter(Boolean).join(", "), `${weekdayName(e.starts)}, ${dayMonth(e.starts)} ${clock(e.start_time)}`, mapUrl(e)].join("\n");
-
-  const shot = (index: number, className: string) => (
-    <button type="button" key={e.photos[index].id} className={`${className} shot`} onClick={() => actions.view(e, index)}>
-      {/* Plain img: the photos are already small, and their host is only known at run time. */}
-      <img src={e.photos[index].url} alt={`Photo ${index + 1} from ${e.title}`} loading="lazy" />
-    </button>
-  );
+  const kind = [e.type, e.ends !== e.starts ? `till ${dayMonth(e.ends)}` : ""].filter(Boolean).join(" · ");
+  const share = [e.title, [e.place, e.area, e.state].filter(Boolean).join(", "), `${weekdayName(e.starts)}, ${dayMonth(e.starts)} ${clock(e.start_time)}`.trim(), mapUrl(e)].join("\n");
+  const shown = e.photos.slice(0, 3);
 
   return (
-    <article id={`event-${e.id}`} className={`card${e.photos.length ? " photo" : ""}${picked ? " picked" : ""}`}>
-      {e.photos.length > 0 && shot(0, "cover")}
-      <div className={`poster t${Math.max(0, TYPES.indexOf(e.type))}`}>
-        <p className="kind"><span>{e.type}</span><span>{when}</span></p>
-        <h3>{e.title}</h3>
-      </div>
-      <div className="body">
-        <p className="where">
-          <Icon name="pin" />
-          <span>{e.place}<small>{[e.area, e.state].filter(Boolean).join(", ")}</small></span>
-        </p>
-        <div className="tags">
-          {onNow && <span className={`tag ${over ? "off" : "on"}`}>{over ? "E don finish" : "On today"}</span>}
-          <span className={`tag${e.food === "food" ? " food" : ""}`}>{FOOD[e.food]}</span>
-          <span className="tag">{ENTRY[e.entry]}</span>
+    <article className="event" style={{ "--i": Math.min(index, 6) } as React.CSSProperties}>
+      {shown.length > 0 && (
+        <div className={`mosaic n${shown.length}`}>
+          {shown.map((p, i) => (
+            <button type="button" key={p.id} className="tile" aria-label={`Open photo ${i + 1} of ${e.photos.length}`} onClick={() => actions.view(e, i)}>
+              {/* Plain img: photos are already small and their host is only known at run time. */}
+              <img src={p.url} alt={`Photo ${i + 1} from ${e.title}`} loading="lazy" />
+              {i === 2 && e.photos.length > 3 && <span className="more">+{e.photos.length - 3}</span>}
+            </button>
+          ))}
         </div>
-        {e.note && <p className="extra">{e.note}</p>}
+      )}
 
-        {(onNow || e.photos.length > 1) && (
-          <div className="photos">
-            {onNow && (
-              <button type="button" className="snap" onClick={() => actions.snap(e)}>
-                <Icon name="camera" />Add photo
-              </button>
-            )}
-            {e.photos.slice(1).map((_, i) => shot(i + 1, "thumb"))}
+      <div className="top">
+        {e.start_time && <span className="time">{clock(e.start_time)}</span>}
+        <span>{kind}</span>
+        {onNow && <span className={`live${over ? " over" : ""}`}>{over ? "Finished" : "On today"}</span>}
+      </div>
+      <h3>{e.title}</h3>
+      <p className="where"><Icon name="pin" size={18} /><span>{[e.place, e.area, e.state].filter(Boolean).join(", ")}</span></p>
+      <div className="tags">
+        <span className={`tag${e.food === "food" ? " food" : ""}`}>{FOOD[e.food]}</span>
+        <span className="tag">{ENTRY[e.entry]}</span>
+      </div>
+      {e.note && <p className="note">{e.note}</p>}
+
+      {onNow && (
+        <div className="vote">
+          <span>Still on?</span>
+          <div className="seg">
+            <button type="button" className="yes" aria-pressed={e.my_vote === "dey"} onClick={() => actions.vote(e, "dey")}>Yes · {e.dey}</button>
+            <button type="button" className="no" aria-pressed={e.my_vote === "don"} onClick={() => actions.vote(e, "don")}>No · {e.don}</button>
           </div>
-        )}
-
-        {onNow && (
-          <>
-            <div>
-              <h4>How e dey?</h4>
-              <div className="scores">
-                {REACTIONS.map(([key, label]) => (
-                  <button type="button" key={key} aria-pressed={e.my_r.includes(key)} aria-label={`${label}: ${e.r[key] ?? 0}`} onClick={() => actions.react(e, key)}>
-                    <b>{e.r[key] ?? 0}</b>{label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <h4>Still on?</h4>
-              <div className="pair">
-                <button type="button" className="dey" aria-pressed={e.my_vote === "dey"} onClick={() => actions.vote(e, "dey")}>E still dey ({e.dey})</button>
-                <button type="button" className="don" aria-pressed={e.my_vote === "don"} onClick={() => actions.vote(e, "don")}>E don finish ({e.don})</button>
-              </div>
-            </div>
-          </>
-        )}
-
-        <div className="actions">
-          <button type="button" className="solid go" aria-pressed={going} onClick={() => actions.react(e, "go")}>I dey go ({e.r.go ?? 0})</button>
-          <a className="btn icon" href={mapUrl(e)} target="_blank" rel="noopener noreferrer" aria-label="Open in Maps" title="Open in Maps"><Icon name="map" /></a>
-          <a className="btn icon" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener noreferrer" aria-label="Send on WhatsApp" title="Send on WhatsApp"><Icon name="send" /></a>
         </div>
-        <button
-          type="button"
-          className="quiet"
-          onClick={() => (!armed ? setArmed(true) : e.mine ? actions.remove(e) : actions.report(e))}
-        >
-          {e.mine ? (armed ? "Tap again to delete" : "Delete") : armed ? "Tap again to report fake" : "Report"}
+      )}
+
+      <div className="row">
+        <button type="button" className="pill go" aria-pressed={going} onClick={() => actions.go(e)}>
+          {going ? "You dey go" : "I dey go"}{(e.r.go ?? 0) > 0 && ` · ${e.r.go}`}
         </button>
+        {onNow && (
+          <button type="button" className="pill" onClick={() => actions.snap(e)}><Icon name="camera" size={18} />Photo</button>
+        )}
+        <a className="pill round spread" href={mapUrl(e)} target="_blank" rel="noopener noreferrer" aria-label="Open in Maps" title="Open in Maps"><Icon name="map" /></a>
+        <a className="pill round" href={`https://wa.me/?text=${encodeURIComponent(share)}`} target="_blank" rel="noopener noreferrer" aria-label="Share on WhatsApp" title="Share on WhatsApp"><Icon name="share" /></a>
       </div>
+      <button
+        type="button"
+        className="link small"
+        style={{ justifySelf: "end", marginTop: -8 }}
+        onClick={() => (!armed ? setArmed(true) : e.mine ? actions.remove(e) : actions.report(e))}
+      >
+        {e.mine ? (armed ? "Tap again to delete" : "Delete") : armed ? "Tap again to report" : "Report"}
+      </button>
     </article>
   );
 }

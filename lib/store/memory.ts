@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { partyDay } from "../date";
 import { UserError } from "../errors";
 import type { NewEvent, ReactionKind, VoteKind } from "../types";
+import { memoryFood } from "./memory-food";
 import type { Store } from "./types";
 
 interface Picture { id: string; device: string; at: number; bytes: Uint8Array; reports: Set<string> }
@@ -40,6 +41,7 @@ export const readPracticePhoto = (photoId: string) =>
   events().flatMap((e) => e.photos).find((p) => p.id === photoId)?.bytes;
 
 export const memoryStore: Store = {
+  ...memoryFood,
   async feed(device) {
     return events()
       .filter((e) => e.ends >= partyDay() && e.reports.size < 3 && !e.reports.has(device))

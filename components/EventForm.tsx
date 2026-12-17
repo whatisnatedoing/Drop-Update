@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ENTRY, FOOD, STATES, TYPES } from "@/lib/constants";
 import { addDays, calendarDay, partyDay } from "@/lib/date";
 import type { NewEvent } from "@/lib/types";
+import Choices from "./Choices";
 import Sheet from "./Sheet";
 
 /** People paste an address, a Maps link, or both together. */
@@ -55,18 +56,18 @@ function Fields({ defaultState, onClose, onSubmit }: Omit<Parameters<typeof Even
   }
 
   return (
-    <form onSubmit={submit}>
+    <form className="sheet" onSubmit={submit}>
       <h2>Drop update</h2>
-      <label>What is happening?<input name="title" required minLength={3} maxLength={80} placeholder="Name of the party or event" /></label>
-      <label>Paste the location<textarea name="location" required maxLength={700} rows={3} placeholder="Address or Google Maps link" /></label>
+      <label>What is happening?<input name="title" required minLength={3} maxLength={80} placeholder="Name of the event" /></label>
+      <label>Location<textarea name="location" required maxLength={700} rows={2} placeholder="Paste the address or a Google Maps link" /></label>
       <div className="two">
         <label>State
           <select name="state" required defaultValue={defaultState}>
-            <option value="">Choose state</option>
+            <option value="">Choose</option>
             {STATES.map((s) => <option key={s}>{s}</option>)}
           </select>
         </label>
-        <label>Area or landmark<input name="area" maxLength={80} placeholder="Optional" /></label>
+        <label>Area<input name="area" maxLength={80} placeholder="Optional" /></label>
         <label>Starts
           <input type="date" required min={min} max={addDays(min, 90)} value={starts}
             onChange={(e) => { setStarts(e.target.value); if (ends < e.target.value) setEnds(e.target.value); }} />
@@ -76,30 +77,14 @@ function Fields({ defaultState, onClose, onSubmit }: Omit<Parameters<typeof Even
         <label>Time<input name="time" type="time" /></label>
       </div>
       <Choices legend="Food" name="food" options={FOOD} />
-      <Choices legend="Entry" name="entry" options={{ ...ENTRY, free: "Free" }} />
-      <label>Extra gist<textarea name="note" maxLength={280} rows={2} placeholder="Dress code, which gate, what to expect" /></label>
+      <Choices legend="Entry" name="entry" options={ENTRY} />
+      <label>Note<textarea name="note" maxLength={280} rows={2} placeholder="Dress code, which gate, what to expect" /></label>
       <label className="check"><input type="checkbox" required />This event is open to the public, or the organiser says I can share it.</label>
-      {error && <p id="err" role="alert">{error}</p>}
-      <div className="row">
-        <button className="primary" disabled={busy}>{busy ? "Posting…" : "Post update"}</button>
-        <button type="button" onClick={onClose}>Cancel</button>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="actions">
+        <button className="solid" disabled={busy}>{busy ? "Posting…" : "Post update"}</button>
+        <button type="button" className="plain" onClick={onClose}>Cancel</button>
       </div>
     </form>
-  );
-}
-
-function Choices({ legend, name, options }: { legend: string; name: string; options: Record<string, string> }) {
-  return (
-    <fieldset>
-      <legend>{legend}</legend>
-      <div className="opts">
-        {Object.entries(options).map(([value, label], i) => (
-          <label key={value}>
-            <input type="radio" name={name} value={value} defaultChecked={i === 0} />
-            <span>{label}</span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
   );
 }

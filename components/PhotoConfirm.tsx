@@ -34,14 +34,14 @@ export default function PhotoConfirm({ photo, onClose, onPost }: {
 
   return (
     <Sheet open={photo !== null} onClose={onClose} aria-label="Post this photo?">
-      <form onSubmit={(e) => { e.preventDefault(); void post(); }}>
+      <form className="sheet" onSubmit={(e) => { e.preventDefault(); void post(); }}>
         <h2>Post this photo?</h2>
-        {preview && <img id="preview" src={preview} alt="The photo you picked" />}
-        <p className="extra">Everyone can see it. Ask before you snap people. No nudity, and no children without their parent&apos;s okay.</p>
-        {error && <p id="perr" role="alert">{error}</p>}
-        <div className="row">
-          <button className="primary" disabled={busy}>{busy ? "Posting…" : "Post photo"}</button>
-          <button type="button" onClick={onClose}>Cancel</button>
+        {preview && <img className="preview" src={preview} alt="The photo you picked" />}
+        <p className="note">Everyone can see it. Ask before you photograph people, and no nudity.</p>
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="actions">
+          <button className="solid" disabled={busy}>{busy ? "Posting…" : "Post photo"}</button>
+          <button type="button" className="plain" onClick={onClose}>Cancel</button>
         </div>
       </form>
     </Sheet>

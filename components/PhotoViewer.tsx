@@ -39,20 +39,20 @@ export default function PhotoViewer({ viewing, onClose, onRemove }: {
 
   return (
     <Sheet open={viewing !== null} onClose={onClose} aria-label="Event photos">
-      <div id="slides" ref={slides} onScroll={(e) => {
+      <div className="slides" ref={slides} onScroll={(e) => {
         const el = e.currentTarget;
         const now = Math.round(el.scrollLeft / (el.clientWidth || 1));
         if (now !== index) { setIndex(now); setArmed(false); }
       }}>
         {viewing?.photos.map((p, i) => <img key={p.id} src={p.url} alt={`Photo ${i + 1} of ${viewing.photos.length} from ${viewing.title}`} />)}
       </div>
-      <div className="row">
-        <button type="button" onClick={() => go(index - 1)} disabled={index === 0}>Previous</button>
-        <button type="button" onClick={() => go(index + 1)} disabled={!viewing || index >= viewing.photos.length - 1}>Next</button>
-        <button type="button" className="quiet" onClick={() => (armed && photo ? onRemove(photo) : setArmed(true))}>
-          {photo?.mine ? (armed ? "Tap again to delete" : "Delete") : armed ? "Tap again to report photo" : "Report"}
+      <div className="row viewer">
+        <button type="button" className="link" onClick={() => go(index - 1)} disabled={index === 0}>Previous</button>
+        <button type="button" className="link" onClick={() => go(index + 1)} disabled={!viewing || index >= viewing.photos.length - 1}>Next</button>
+        <button type="button" className="link small" onClick={() => (armed && photo ? onRemove(photo) : setArmed(true))}>
+          {photo?.mine ? (armed ? "Tap again to delete" : "Delete") : armed ? "Tap again to report" : "Report"}
         </button>
-        <button type="button" onClick={onClose}>Close</button>
+        <button type="button" className="pill spread" onClick={onClose}>Close</button>
       </div>
     </Sheet>
   );

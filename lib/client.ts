@@ -1,19 +1,38 @@
 // Browser helpers.
+export class ApiError extends Error {
+  constructor(message: string, readonly status = 0, readonly code = "") {
+    super(message);
+  }
+}
+
+// The sign-in code plugs these in, so every request carries the person's token.
+let tokenProvider: (() => Promise<string | null>) | null = null;
+let authHandler: ((code: "signin" | "name") => void) | null = null;
+export const setTokenProvider = (fn: typeof tokenProvider) => { tokenProvider = fn; };
+export const setAuthHandler = (fn: typeof authHandler) => { authHandler = fn; };
+
 export async function api<T = unknown>(path: string, method = "GET", body?: unknown): Promise<T> {
   const isPhoto = body instanceof Blob;
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = isPhoto ? "image/jpeg" : "application/json";
+  const token = await tokenProvider?.().catch(() => null);
+  if (token) headers.Authorization = `Bearer ${token}`;
   let response: Response;
   try {
     response = await fetch(path, {
       method,
       cache: "no-store",
-      headers: body === undefined ? undefined : { "Content-Type": isPhoto ? "image/jpeg" : "application/json" },
+      headers,
       body: body === undefined ? undefined : isPhoto ? body : JSON.stringify(body),
     });
   } catch {
-    throw new Error("Check your network and try again.");
+    throw new ApiError("Check your network and try again.");
   }
   const data = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(data?.error ?? "Server no respond well. Try again.");
+  if (!response.ok) {
+    if (data?.code === "signin" || data?.code === "name") authHandler?.(data.code);
+    throw new ApiError(data?.error ?? "Server no respond well. Try again.", response.status, data?.code ?? "");
+  }
   return data as T;
 }
 
@@ -35,22 +54,6 @@ export async function shrink(file: File): Promise<Blob> {
   return new Promise((resolve, reject) =>
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("No photo"))), "image/jpeg", 0.7),
   );
-}
-
-export function confetti() {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const colors = ["#ffcf00", "#0c6b43", "#d63a20", "#121210"];
-  for (let i = 0; i < 50; i++) {
-    const bit = document.createElement("i");
-    bit.className = "bit";
-    bit.style.left = `${Math.random() * 100}vw`;
-    bit.style.background = colors[i % colors.length];
-    document.body.append(bit);
-    bit.animate(
-      [{ transform: "none" }, { transform: `translate(${Math.random() * 80 - 40}px,105vh) rotate(${Math.random() * 900}deg)` }],
-      { duration: 1200 + Math.random() * 1200, easing: "ease-in" },
-    ).onfinish = () => bit.remove();
-  }
 }
 
 export function load<T>(key: string, fallback: T): T {

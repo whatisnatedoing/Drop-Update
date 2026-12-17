@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
-import { UserError } from "./errors";
+import { AuthError, UserError } from "./errors";
 import { isUuid } from "./validate";
 
 const COOKIE = "du_device";
@@ -33,6 +33,7 @@ export async function handle(work: () => Promise<unknown>) {
   try {
     return Response.json((await work()) ?? { ok: true });
   } catch (error) {
+    if (error instanceof AuthError) return Response.json({ error: error.message, code: error.code }, { status: 401 });
     if (error instanceof UserError) return Response.json({ error: error.message }, { status: 400 });
     console.error(error);
     return Response.json({ error: "Server no respond well. Try again." }, { status: 500 });
