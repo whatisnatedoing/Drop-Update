@@ -1,6 +1,8 @@
 {
-  "/_not-found/page": "app/_not-found/page.js",
   "/api/events/route": "app/api/events/route.js",
+  "/api/food/route": "app/api/food/route.js",
   "/api/me/route": "app/api/me/route.js",
+  "/api/notifications/route": "app/api/notifications/route.js",
+  "/cookies/page": "app/cookies/page.js",
   "/page": "app/page.js"
 }

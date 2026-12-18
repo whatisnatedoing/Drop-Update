@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/geist/wght.css";
-import "@fontsource-variable/syne/wght.css";
+import "@fontsource-variable/bricolage-grotesque/wght.css";
 import "./globals.css";
 
 const description = "Parties, festivals and food across Nigeria. Drop the location, see what is on.";

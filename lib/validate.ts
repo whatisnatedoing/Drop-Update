@@ -59,7 +59,7 @@ export function parseNewOffer(body: unknown): NewOffer {
     return v;
   };
   const kind = text("kind", "kind", 4, 1) as OfferKind;
-  if (kind !== "have" && kind !== "need") throw new UserError("Choose I get or I dey find.");
+  if (kind !== "have" && kind !== "need") throw new UserError("Choose what you want to do.");
   const state = text("state", "state", 30, 1);
   if (!STATES.includes(state)) throw new UserError("Choose a state.");
   const hours = Number(o.hours);

@@ -6,7 +6,7 @@ import type { NewOffer, OfferKind } from "@/lib/types";
 import Choices from "./Choices";
 import Sheet from "./Sheet";
 
-const KINDS = { have: "I get food", need: "I dey find food" };
+const KINDS = { have: "I have food", need: "I need food" };
 const HOURS = { "1": "1 hour", "3": "3 hours", "6": "6 hours" };
 
 export default function OfferForm({ open, defaultState, onClose, onSubmit }: {
@@ -47,8 +47,8 @@ function Fields({ defaultState, onClose, onSubmit }: Omit<Parameters<typeof Offe
   return (
     <form className="sheet" onSubmit={submit}>
       <h2>Post food</h2>
-      <Choices legend="What you wan do" name="kind" options={KINDS} value={kind} onChange={(v) => setKind(v as OfferKind)} />
-      <label>{kind === "have" ? "What you get" : "What you dey find"}
+      <Choices legend="What do you want to do?" name="kind" options={KINDS} value={kind} onChange={(v) => setKind(v as OfferKind)} />
+      <label>{kind === "have" ? "What you have" : "What you need"}
         <input name="what" required minLength={2} maxLength={60} placeholder={kind === "have" ? "Jollof rice, 10 plates" : "Kunu, suya, anything"} />
       </label>
       <div className="two">
@@ -67,8 +67,8 @@ function Fields({ defaultState, onClose, onSubmit }: Omit<Parameters<typeof Offe
       )}
       <label>Note<textarea name="note" maxLength={200} rows={2} placeholder="Bring your own container, come before 6pm" /></label>
       <Choices legend="Stay up for" name="hours" options={HOURS} initial="3" />
-      <label className="check"><input type="checkbox" required />This food na free. No selling.</label>
-      <p className="note small">Meet in a public place if you fit. Nobody sees your exact spot until you approve them.</p>
+      <label className="check"><input type="checkbox" required />This food is free. No selling.</label>
+      <p className="note small">Meet in a public place if you can. Nobody sees your exact spot until you approve them.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
         <button className="solid" disabled={busy}>{busy ? "Posting…" : "Post food"}</button>

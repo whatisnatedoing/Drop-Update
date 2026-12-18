@@ -7,3 +7,6 @@ export class AuthError extends UserError {
     super(message);
   }
 }
+
+/** Shown as a plain "not found", so /admin looks like it does not exist to everyone else. */
+export class NotFound extends Error {}

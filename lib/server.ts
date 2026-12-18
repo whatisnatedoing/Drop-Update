@@ -1,30 +1,12 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
-import { cookies } from "next/headers";
-import { AuthError, UserError } from "./errors";
+import { AuthError, NotFound, UserError } from "./errors";
 import { isUuid } from "./validate";
 
-const COOKIE = "du_device";
-const NOBODY = "00000000-0000-0000-0000-000000000000";
-
-/** Who is asking, without creating an id. Safe in server components. */
-export async function peekDevice() {
-  const value = (await cookies()).get(COOKIE)?.value;
-  return value && isUuid(value) ? value : NOBODY;
-}
-
-/** Who is asking. Route handlers only, because it may set a cookie. */
-export async function getDevice() {
-  const jar = await cookies();
-  const value = jar.get(COOKIE)?.value;
-  if (value && isUuid(value)) return value;
-  const id = randomUUID();
-  jar.set(COOKIE, id, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", maxAge: 60 * 60 * 24 * 365, path: "/" });
-  return id;
-}
+/** Stands in for "nobody is signed in" when asking the database for a list. */
+export const NOBODY = "00000000-0000-0000-0000-000000000000";
 
 export function checkId(id: string) {
-  if (!isUuid(id)) throw new UserError("That update no dey.");
+  if (!isUuid(id)) throw new UserError("That update does not exist.");
   return id;
 }
 
@@ -33,9 +15,19 @@ export async function handle(work: () => Promise<unknown>) {
   try {
     return Response.json((await work()) ?? { ok: true });
   } catch (error) {
+    if (error instanceof NotFound) return Response.json({ error: "Not found" }, { status: 404 });
     if (error instanceof AuthError) return Response.json({ error: error.message, code: error.code }, { status: 401 });
     if (error instanceof UserError) return Response.json({ error: error.message }, { status: 400 });
     console.error(error);
     return Response.json({ error: "Server no respond well. Try again." }, { status: 500 });
   }
+}
+
+let lastPurge = 0;
+/** Deletes old events, food posts and notices. Runs at most every 10 minutes and never blocks or breaks a request. */
+export async function housekeeping() {
+  if (Date.now() - lastPurge < 600e3) return;
+  lastPurge = Date.now();
+  const { getStore } = await import("./store");
+  await getStore().purge().catch((e) => console.error("purge failed", e));
 }

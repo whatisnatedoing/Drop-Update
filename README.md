@@ -1,6 +1,6 @@
 # Drop Update
 
-Where the update dey? Parties, festivals and food, all over Nigeria.
+Parties, festivals and free food, all over Nigeria.
 Built with Next.js (App Router), React, TypeScript and Supabase.
 
 ## Run it on your computer
@@ -29,10 +29,12 @@ a sign-in, and the database tables and functions refuse it.
 
 `setup.sql` is safe to run again. Run it again whenever you update the app.
 
-## Turn on sign-in (needed for Food now)
+## Turn on sign-in
 
-Browsing and events need no account. Posting or pinging in **Food now** needs one.
-In practice mode you can sign in with any name. For real sign-in, in Supabase:
+Anyone can browse. Without signing in, people see the title, type, state, area and date of
+each event and food post. Exact places, notes, photos, who posted, asking for food and
+posting all need an account. The server hides the details itself, so they never reach a
+signed-out browser. In practice mode you can sign in with any name. For real sign-in, in Supabase:
 
 1. **Authentication > Providers > Email**: turn it on. People get a link by email.
 2. **Authentication > Providers > Google**: turn it on and paste a Client ID and Secret from
@@ -45,7 +47,7 @@ In practice mode you can sign in with any name. For real sign-in, in Supabase:
    (Resend, Brevo and similar services have free plans).
 5. Add `SUPABASE_PUBLISHABLE_KEY` to Vercel as well.
 
-If the publishable key is missing, the sign-in sheet says sign-in is off. Events still work.
+If the publishable key is missing, the sign-in sheet says sign-in is off.
 
 Each person picks a display name the first time. Only that name is shown to others.
 Emails and account ids never leave the server.
@@ -58,7 +60,7 @@ stops working.
 
 1. Push this folder to a GitHub repository.
 2. In Vercel, import the repository.
-3. Add `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `SUPABASE_PUBLISHABLE_KEY` under Environment Variables.
+3. Add `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_PUBLISHABLE_KEY` and `ADMIN_EMAILS` under Environment Variables.
 4. Deploy, then post from one phone and check it on another.
 
 Without the URL and secret key a deployed site cannot keep posts.
@@ -70,20 +72,48 @@ Without the URL and secret key a deployed site cannot keep posts.
 | `app/` | The page, styles and API routes |
 | `components/` | Event cards, food cards, sign-in sheets, the bell, the posting forms and photo screens |
 | `lib/store/` | Database code (`supabase.ts`) and practice mode (`memory.ts`, `memory-food.ts`) |
-| `lib/auth.ts` | Checks who is signed in. The browser's word is never trusted. |
+| `lib/auth.ts` | Checks who is signed in and who is an admin. The browser's word is never trusted. |
+| `app/admin/` | The admin screen |
+| `app/privacy/`, `app/cookies/` | The privacy policy and cookies pages |
 | `lib/validate.ts` | Server-side checks on every new post |
 | `supabase/setup.sql` | Tables, rules and limits |
 
+## The admin screen
+
+Go to `/admin`. It is not linked from anywhere and search engines are told to skip it.
+It has no password of its own. It opens only when you are signed in with an email listed in
+`ADMIN_EMAILS` (and Supabase has confirmed that email). Everyone else sees a plain 404.
+
+1. Set `ADMIN_EMAILS=you@example.com` and restart or redeploy.
+2. Sign in on the main site with that email, then visit `/admin`.
+
+It shows totals, who asked whom for what, reported posts and photos (delete, or clear the
+reports), the latest posts, and people by display name. It never shows pickup spots or
+emails. Deleting a post tells the person who posted it.
+
+Practice mode: `/admin` opens for any signed-in name while running `npm run dev`.
+In a production build it stays closed unless you set `PRACTICE_ADMIN=1`.
+
+## Privacy, cookies and deleting accounts
+
+- `/privacy` and `/cookies` are written for how the app really works (what is kept, who sees
+  it, how long, Nigeria Data Protection Act rights, 18 and over). **Have a Nigerian lawyer
+  read them before launch.** They are a plain-language draft, not legal advice. Check the
+  contact line, the 18+ rule and the retention times.
+- No analytics or advertising is used, so no cookie banner is needed. Only sign-in and a
+  remembered state are stored on the device.
+- **Delete my account** (in the account sheet) removes the person's name, posts, photos,
+  requests and notices, then the account itself.
+- Old data is cleaned up automatically: events 30 days after they end, food posts 1 day
+  after they expire, notifications after 14 days.
+
 ## Looking after it
 
-- Delete a fake post: Supabase > Table Editor > `updates`.
-- Delete a bad photo: remove its row in `photos` and its file in Storage > `photos`.
-- Three reports hide a post. Two reports hide a photo. Nothing screens photos before they appear.
-- Events have no login. Limits are per browser, so clearing cookies gets round them.
-  Add a captcha if spam starts.
-- Food now: delete a post in Table Editor > `offers`. Three reports hide a post.
-  Limits are per account: 5 posts an hour, 3 running at once, 20 pings an hour.
+- Reported items are in `/admin` > Reports. Three reports hide a post. Two hide a photo.
+  Nothing screens photos before they appear.
+- Limits are per account: 5 posts an hour, 10 photos an hour, 3 food posts running at once,
+  20 requests an hour.
 - A pickup spot is only returned to the person who posted and the one person they approved.
 - Notifications show in the bell while the app is open (checked every 20 seconds).
   There are no push notifications or emails yet.
-- Food posts disappear after 1, 3 or 6 hours. Old ones are cleaned up when someone posts.
+- Food posts disappear after 1, 3 or 6 hours.

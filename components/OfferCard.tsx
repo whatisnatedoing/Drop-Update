@@ -7,6 +7,8 @@ import type { Offer, PingItem } from "@/lib/types";
 import Icon from "./Icon";
 
 export interface OfferActions {
+  /** Present when a signed-out person can be asked to sign in. */
+  unlock?: () => void;
   ping: (offer: Offer) => void;
   cancel: (offer: Offer) => void;
   answer: (offer: Offer, ping: PingItem, approve: boolean) => void;
@@ -35,20 +37,26 @@ export default function OfferCard({ offer: o, index, actions }: { offer: Offer; 
   const mine = o.my_ping;
 
   return (
-    <article className="event offer" style={{ "--i": Math.min(index, 6) } as React.CSSProperties}>
+    <article className="event offer" id={`o-${o.id}`}>
       <div className="top">
-        <span className={`kind ${o.kind}`}>{have ? "I get" : "I dey find"}</span>
-        <span>{o.owner_name}</span>
+        <span className={`kind ${o.kind}`}>{have ? "Has food" : "Needs food"}</span>
+        {o.owner_name && <span>{o.owner_name}</span>}
         <span className="ends">{left(o.expires_at)}</span>
       </div>
       <h3>{o.what}</h3>
       <p className="where"><Icon name="pin" size={18} /><span>{o.area}, {o.state}</span></p>
       {o.note && <p className="note">{o.note}</p>}
 
-      {o.mine ? (
+      {o.locked ? (
+        actions.unlock && (
+          <div className="row">
+            <button type="button" className="pill go" onClick={actions.unlock}>Sign in to {have ? "ask for this" : "answer"}</button>
+          </div>
+        )
+      ) : o.mine ? (
         <>
           {o.pings.length === 0 ? (
-            <p className="note">{have ? "No request yet. You go see am here when person pings." : "Nobody don answer yet. You go see am here."}</p>
+            <p className="note">{have ? "No requests yet. They will show here." : "Nobody has offered yet. Offers will show here."}</p>
           ) : (
             <ul className="pings">
               {o.pings.map((g) => (
@@ -59,7 +67,7 @@ export default function OfferCard({ offer: o, index, actions }: { offer: Offer; 
                     {g.status !== "pending" && <span className={`state ${g.status}`}>{g.status === "approved" ? (have ? "Approved" : "Accepted") : "Declined"}</span>}
                   </div>
                   {g.message && <p className="quote">“{g.message}”</p>}
-                  {!have && g.place && <Spot label={`${g.from_name} dey collect from`} place={g.place} state={o.state} />}
+                  {!have && g.place && <Spot label={`${g.from_name} can collect from`} place={g.place} state={o.state} />}
                   {have && g.status === "approved" && <Spot label="Spot you shared" place={g.place} state={o.state} />}
                   {g.status === "pending" && (
                     <div className="row">
@@ -72,7 +80,7 @@ export default function OfferCard({ offer: o, index, actions }: { offer: Offer; 
             </ul>
           )}
           <div className="row">
-            <button type="button" className="pill" onClick={() => actions.close(o)}>E don finish</button>
+            <button type="button" className="pill" onClick={() => actions.close(o)}>Finished</button>
             <button type="button" className="link small spread" onClick={() => (armed ? actions.remove(o) : setArmed(true))}>{armed ? "Tap again to delete" : "Delete"}</button>
           </div>
         </>
@@ -81,8 +89,8 @@ export default function OfferCard({ offer: o, index, actions }: { offer: Offer; 
           {mine.status === "pending" && <p className="status wait">Waiting for {o.owner_name} to answer.</p>}
           {mine.status === "approved" && (have
             ? <Spot label={`${o.owner_name} approve you. Pickup spot`} place={mine.place} state={o.state} />
-            : <p className="status ok">{o.owner_name} accept. Go meet am.</p>)}
-          {mine.status === "declined" && <p className="status no">{o.owner_name} no fit do this one. Try another post.</p>}
+            : <p className="status ok">{o.owner_name} accepted. Go and meet them.</p>)}
+          {mine.status === "declined" && <p className="status no">{o.owner_name} cannot do this one. Try another post.</p>}
           {!have && mine.status !== "declined" && mine.place && <Spot label="Spot you shared" place={mine.place} state={o.state} />}
           <div className="row">
             {mine.status !== "declined" && <button type="button" className="pill" onClick={() => actions.cancel(o)}>Cancel ping</button>}
@@ -91,7 +99,7 @@ export default function OfferCard({ offer: o, index, actions }: { offer: Offer; 
         </>
       ) : (
         <div className="row">
-          <button type="button" className="pill go" onClick={() => actions.ping(o)}>{have ? "I wan collect" : "I get am"}</button>
+          <button type="button" className="pill go" onClick={() => actions.ping(o)}>{have ? "Ask for this" : "I can help"}</button>
           <button type="button" className="link small spread" onClick={() => (armed ? actions.report(o) : setArmed(true))}>{armed ? "Tap again to report" : "Report"}</button>
         </div>
       )}

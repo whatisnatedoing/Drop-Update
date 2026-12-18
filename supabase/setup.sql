@@ -20,6 +20,9 @@ create table if not exists public.updates (
   check (ends >= starts and ends - starts <= 31)
 );
 
+-- Events belong to accounts now. The "device" columns hold the account id.
+alter table public.updates add column if not exists owner_name text not null default '' check (char_length(owner_name) <= 30);
+
 create table if not exists public.votes (
   update_id uuid not null references public.updates(id) on delete cascade,
   device uuid not null,
@@ -91,19 +94,20 @@ returns setof jsonb language sql stable security definer set search_path = '' as
   limit 500
 $$;
 
-create or replace function public.add_update(p jsonb, p_device uuid)
+drop function if exists public.add_update(jsonb, uuid);
+create or replace function public.add_update(p jsonb, p_device uuid, p_name text default '')
 returns void language plpgsql security definer set search_path = '' as $$
 begin
   if (select count(*) from public.updates where device = p_device and created_at > now() - interval '1 hour') >= 5 then
-    raise exception 'You don post plenty. Try again in one hour.';
+    raise exception 'You have posted a lot. Try again in an hour.';
   end if;
   if (p->>'ends')::date < public.party_day() or (p->>'starts')::date > public.party_day() + 90 then
     raise exception 'Check the date.';
   end if;
-  insert into public.updates (title,type,state,area,place,link,starts,ends,start_time,food,entry,note,device)
+  insert into public.updates (title,type,state,area,place,link,starts,ends,start_time,food,entry,note,device,owner_name)
   values (p->>'title', p->>'type', p->>'state', coalesce(p->>'area',''), p->>'place', coalesce(p->>'link',''),
           (p->>'starts')::date, (p->>'ends')::date, coalesce(p->>'start_time',''), p->>'food', p->>'entry',
-          coalesce(p->>'note',''), p_device);
+          coalesce(p->>'note',''), p_device, left(p_name, 30));
 end $$;
 
 create or replace function public.vote(p_id uuid, p_device uuid, p_kind text)
@@ -131,8 +135,10 @@ returns setof text language sql security definer set search_path = '' as $$
   select file from files
 $$;
 
-create or replace function public.react(p_id uuid, p_device uuid, p_kind text)
+drop function if exists public.react(uuid, uuid, text);
+create or replace function public.react(p_id uuid, p_device uuid, p_kind text, p_name text default '')
 returns void language plpgsql security definer set search_path = '' as $$
+declare u public.updates;
 begin
   if p_kind <> 'go' and not exists (select 1 from public.updates where id = p_id and public.party_day() between starts and ends) then
     raise exception 'This one is not on today.';
@@ -140,19 +146,37 @@ begin
   delete from public.reactions where update_id = p_id and device = p_device and kind = p_kind;
   if not found then
     insert into public.reactions (update_id, device, kind) values (p_id, p_device, p_kind);
+    if p_kind = 'go' and p_name <> '' then
+      select * into u from public.updates where id = p_id;
+      if found and u.device <> p_device and not exists (
+        select 1 from public.notifications where user_id = u.device and ref_kind = 'event' and offer_id = u.id
+          and text = p_name || ' is going to ' || u.title and created_at > now() - interval '1 day') then
+        insert into public.notifications (user_id, text, offer_id, ref_kind)
+        values (u.device, p_name || ' is going to ' || u.title, u.id, 'event');
+      end if;
+    end if;
   end if;
 end $$;
 
-create or replace function public.add_photo(p_id uuid, p_device uuid, p_file text)
+drop function if exists public.add_photo(uuid, uuid, text);
+create or replace function public.add_photo(p_id uuid, p_device uuid, p_file text, p_name text default '')
 returns void language plpgsql security definer set search_path = '' as $$
+declare u public.updates;
 begin
-  if not exists (select 1 from public.updates where id = p_id and public.party_day() between starts and ends) then
+  select * into u from public.updates where id = p_id and public.party_day() between starts and ends;
+  if not found then
     raise exception 'You can add photos while the event is on.';
   end if;
   if (select count(*) from public.photos where device = p_device and at > now() - interval '1 hour') >= 10 then
-    raise exception 'You don post plenty photos. Try again in one hour.';
+    raise exception 'You have posted a lot of photos. Try again in an hour.';
   end if;
   insert into public.photos (update_id, device, file) values (p_id, p_device, p_file);
+  if u.device <> p_device and p_name <> '' and not exists (
+    select 1 from public.notifications where user_id = u.device and ref_kind = 'event' and offer_id = u.id
+      and text = p_name || ' added a photo to ' || u.title and created_at > now() - interval '1 hour') then
+    insert into public.notifications (user_id, text, offer_id, ref_kind)
+    values (u.device, p_name || ' added a photo to ' || u.title, u.id, 'event');
+  end if;
 end $$;
 
 create or replace function public.report_photo(p_photo uuid, p_device uuid)
@@ -214,10 +238,12 @@ create table if not exists public.notifications (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null,
   text text not null,
-  offer_id uuid,
+  offer_id uuid, -- the post this is about: a food post or an event, see ref_kind
+  ref_kind text not null default 'offer' check (ref_kind in ('offer','event')),
   read boolean not null default false,
   created_at timestamptz not null default now()
 );
+alter table public.notifications add column if not exists ref_kind text not null default 'offer' check (ref_kind in ('offer','event'));
 create index if not exists notifications_user on public.notifications (user_id, created_at desc);
 
 alter table public.offers enable row level security;
@@ -255,7 +281,7 @@ begin
   if (p->>'hours')::int not in (1, 3, 6) then raise exception 'Choose how long it will last.'; end if;
   delete from public.offers where expires_at < now() - interval '1 day';
   if (select count(*) from public.offers where owner = p_user and created_at > now() - interval '1 hour') >= 5 then
-    raise exception 'You don post plenty. Try again in one hour.';
+    raise exception 'You have posted a lot. Try again in an hour.';
   end if;
   if (select count(*) from public.offers where owner = p_user and status = 'open' and expires_at > now()) >= 3 then
     raise exception 'You get 3 posts running. Close one first.';
@@ -270,16 +296,16 @@ returns void language plpgsql security definer set search_path = '' as $$
 declare o public.offers; g public.pings;
 begin
   select * into o from public.offers where id = p_offer and status = 'open' and expires_at > now();
-  if not found then raise exception 'E don finish.'; end if;
-  if o.owner = p_user then raise exception 'This one na your own post.'; end if;
+  if not found then raise exception 'That one has finished.'; end if;
+  if o.owner = p_user then raise exception 'This is your own post.'; end if;
   if o.kind = 'need' and char_length(trim(p_place)) < 3 then raise exception 'Add the pickup spot.'; end if;
   if (select count(*) from public.pings where from_user = p_user and created_at > now() - interval '1 hour') >= 20 then
-    raise exception 'You don ping plenty. Try again in one hour.';
+    raise exception 'You have asked a lot. Try again in an hour.';
   end if;
   select * into g from public.pings where offer_id = p_offer and from_user = p_user;
   if found then
-    if g.status in ('pending', 'approved') then raise exception 'You don ping this one already.'; end if;
-    if g.status = 'declined' then raise exception 'This one no work out.'; end if;
+    if g.status in ('pending', 'approved') then raise exception 'You already asked for this one.'; end if;
+    if g.status = 'declined' then raise exception 'This one did not work out.'; end if;
     update public.pings set status = 'pending', from_name = p_name, message = p_message, created_at = now(),
       place = case when o.kind = 'need' then trim(p_place) else '' end where id = g.id;
   else
@@ -287,8 +313,8 @@ begin
     values (p_offer, p_user, p_name, p_message, case when o.kind = 'need' then trim(p_place) else '' end);
   end if;
   insert into public.notifications (user_id, text, offer_id) values (o.owner,
-    case when o.kind = 'have' then p_name || ' wan collect your ' || o.what
-         else p_name || ' get ' || o.what || ' for you' end, o.id);
+    case when o.kind = 'have' then p_name || ' wants to collect your ' || o.what
+         else p_name || ' has ' || o.what || ' for you' end, o.id);
 end $$;
 
 create or replace function public.answer_ping(p_ping uuid, p_user uuid, p_approve boolean, p_place text)
@@ -296,22 +322,22 @@ returns void language plpgsql security definer set search_path = '' as $$
 declare g public.pings; o public.offers; spot text;
 begin
   select * into g from public.pings where id = p_ping;
-  if not found then raise exception 'That ping no dey again.'; end if;
+  if not found then raise exception 'That request is gone.'; end if;
   select * into o from public.offers where id = g.offer_id;
-  if o.owner <> p_user then raise exception 'Only the person who posted fit answer.'; end if;
-  if g.status <> 'pending' then raise exception 'You don answer this one already.'; end if;
-  if o.status <> 'open' then raise exception 'E don finish.'; end if;
+  if o.owner <> p_user then raise exception 'Only the person who posted can answer.'; end if;
+  if g.status <> 'pending' then raise exception 'You already answered this one.'; end if;
+  if o.status <> 'open' then raise exception 'That one has finished.'; end if;
   if p_approve then
     spot := case when o.kind = 'have' then coalesce(nullif(trim(p_place), ''), nullif(trim(o.place), '')) else g.place end;
     if spot is null or char_length(spot) < 3 then raise exception 'Add the pickup spot.'; end if;
     update public.pings set status = 'approved', place = spot where id = g.id;
     insert into public.notifications (user_id, text, offer_id) values (g.from_user,
-      case when o.kind = 'have' then o.owner_name || ' approve you for ' || o.what || '. Your pickup spot dey ready.'
-           else o.owner_name || ' accept your ' || o.what || '.' end, o.id);
+      case when o.kind = 'have' then o.owner_name || ' approved you for ' || o.what || '. Your pickup spot is ready.'
+           else o.owner_name || ' accepted your ' || o.what || '.' end, o.id);
   else
     update public.pings set status = 'declined' where id = g.id;
     insert into public.notifications (user_id, text, offer_id) values (g.from_user,
-      o.owner_name || ' no fit do ' || o.what || ' this time.', o.id);
+      o.owner_name || ' cannot do ' || o.what || ' this time.', o.id);
   end if;
 end $$;
 
@@ -324,7 +350,7 @@ begin
   update public.pings set status = 'cancelled' where id = g.id;
   select * into o from public.offers where id = g.offer_id;
   insert into public.notifications (user_id, text, offer_id)
-  values (o.owner, g.from_name || ' cancel for ' || o.what || '.', o.id);
+  values (o.owner, g.from_name || ' cancelled their request for ' || o.what || '.', o.id);
 end $$;
 
 create or replace function public.close_offer(p_id uuid, p_user uuid)
@@ -335,7 +361,7 @@ begin
   if not found then return; end if;
   update public.offers set status = 'closed' where id = p_id;
   insert into public.notifications (user_id, text, offer_id)
-  select g.from_user, o.what || ' don finish.', o.id from public.pings g
+  select g.from_user, o.what || ' is finished.', o.id from public.pings g
   where g.offer_id = p_id and g.status in ('pending', 'approved');
 end $$;
 
@@ -347,7 +373,7 @@ begin
   if not found then return; end if;
   if o.status = 'open' then
     insert into public.notifications (user_id, text, offer_id)
-    select g.from_user, o.what || ' don finish.', o.id from public.pings g
+    select g.from_user, o.what || ' is finished.', o.id from public.pings g
     where g.offer_id = p_id and g.status in ('pending', 'approved');
   end if;
   delete from public.offers where id = p_id;
@@ -365,7 +391,7 @@ begin
   delete from public.notifications where user_id = p_user and created_at < now() - interval '14 days';
   return jsonb_build_object(
     'unread', (select count(*) from public.notifications where user_id = p_user and not read),
-    'items', (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'text', n.text, 'offer_id', n.offer_id,
+    'items', (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'text', n.text, 'offer_id', n.offer_id, 'kind', n.ref_kind,
                 'read', n.read, 'created_at', n.created_at) order by n.created_at desc), '[]'::jsonb)
               from (select * from public.notifications where user_id = p_user order by created_at desc limit 30) n));
 end $$;
@@ -375,13 +401,144 @@ returns void language sql security definer set search_path = '' as $$
   update public.notifications set read = true where user_id = p_user and not read
 $$;
 
+-- ---------------------------------------------------------------------------
+-- Admin, clean-up and account deletion. The admin page shows names, messages and
+-- activity. It never shows pickup spots or email addresses.
+-- ---------------------------------------------------------------------------
+create or replace function public.admin_overview()
+returns jsonb language sql stable security definer set search_path = '' as $$
+select jsonb_build_object(
+  'totals', jsonb_build_object(
+    'events', (select count(*) from public.updates),
+    'events_live', (select count(*) from public.updates where public.party_day() between starts and ends),
+    'offers', (select count(*) from public.offers),
+    'offers_open', (select count(*) from public.offers where status = 'open' and expires_at > now()),
+    'pings', (select count(*) from public.pings where status <> 'cancelled'),
+    'approved', (select count(*) from public.pings where status = 'approved'),
+    'photos', (select count(*) from public.photos),
+    'people', (select count(*) from (
+      select device from public.updates union select owner from public.offers union select from_user from public.pings
+      union select device from public.votes union select device from public.reactions union select device from public.photos) x)
+  ),
+  'connections', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'what', t.what, 'kind', t.kind, 'state', t.state,
+      'area', t.area, 'poster', t.owner_name, 'requester', t.from_name, 'status', t.status, 'message', t.message,
+      'created_at', t.created_at) order by t.created_at desc), '[]'::jsonb)
+    from (select g.id, o.what, o.kind, o.state, o.area, o.owner_name, g.from_name, g.status, g.message, g.created_at
+          from public.pings g join public.offers o on o.id = g.offer_id order by g.created_at desc limit 100) t),
+  'reported_events', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'title', t.title, 'owner', t.owner_name,
+      'state', t.state, 'reports', t.n, 'hidden', t.n >= 3) order by t.n desc), '[]'::jsonb)
+    from (select u.id, u.title, u.owner_name, u.state, (select count(*) from public.reports r where r.update_id = u.id) as n
+          from public.updates u) t where t.n > 0),
+  'reported_offers', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'title', t.what, 'owner', t.owner_name,
+      'state', t.state, 'reports', t.n, 'hidden', t.n >= 3) order by t.n desc), '[]'::jsonb)
+    from (select o.id, o.what, o.owner_name, o.state, (select count(*) from public.offer_reports r where r.offer_id = o.id) as n
+          from public.offers o) t where t.n > 0),
+  'reported_photos', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'file', t.file, 'title', t.title,
+      'reports', t.n, 'hidden', t.n >= 2) order by t.n desc), '[]'::jsonb)
+    from (select p.id, p.file, u.title, (select count(*) from public.photo_reports r where r.photo_id = p.id) as n
+          from public.photos p join public.updates u on u.id = p.update_id) t where t.n > 0),
+  'events', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'title', t.title, 'owner', t.owner_name, 'state', t.state,
+      'area', t.area, 'starts', t.starts, 'ends', t.ends, 'going', t.going, 'photos', t.photos, 'reports', t.reports,
+      'created_at', t.created_at) order by t.created_at desc), '[]'::jsonb)
+    from (select u.id, u.title, u.owner_name, u.state, u.area, u.starts, u.ends, u.created_at,
+            (select count(*) from public.reactions x where x.update_id = u.id and x.kind = 'go') as going,
+            (select count(*) from public.photos p where p.update_id = u.id) as photos,
+            (select count(*) from public.reports r where r.update_id = u.id) as reports
+          from public.updates u order by u.created_at desc limit 50) t),
+  'offers', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'kind', t.kind, 'what', t.what, 'owner', t.owner_name,
+      'state', t.state, 'area', t.area, 'status', t.status, 'expires_at', t.expires_at, 'pings', t.pings,
+      'reports', t.reports, 'created_at', t.created_at) order by t.created_at desc), '[]'::jsonb)
+    from (select o.id, o.kind, o.what, o.owner_name, o.state, o.area, o.status, o.expires_at, o.created_at,
+            (select count(*) from public.pings g where g.offer_id = o.id and g.status <> 'cancelled') as pings,
+            (select count(*) from public.offer_reports r where r.offer_id = o.id) as reports
+          from public.offers o order by o.created_at desc limit 50) t),
+  'people', (select coalesce(jsonb_agg(jsonb_build_object('name', t.name, 'posts', t.posts, 'requests', t.requests, 'last', t.last)
+      order by t.last desc), '[]'::jsonb)
+    from (select (array_agg(a.name order by a.at desc))[1] as name,
+                 count(*) filter (where a.what = 'post') as posts,
+                 count(*) filter (where a.what = 'ping') as requests,
+                 max(a.at) as last
+          from (select device as id, owner_name as name, created_at as at, 'post' as what from public.updates where owner_name <> ''
+                union all select owner, owner_name, created_at, 'post' from public.offers
+                union all select from_user, from_name, created_at, 'ping' from public.pings) a
+          group by a.id order by max(a.at) desc limit 100) t)
+)
+$$;
+
+-- Removing something tells the person who posted it.
+create or replace function public.admin_remove_update(p_id uuid)
+returns setof text language plpgsql security definer set search_path = '' as $$
+declare u public.updates;
+begin
+  select * into u from public.updates where id = p_id;
+  if not found then return; end if;
+  insert into public.notifications (user_id, text) values (u.device, u.title || ' was removed by the Drop Update team.');
+  return query select file from public.photos where update_id = p_id;
+  delete from public.updates where id = p_id;
+end $$;
+
+create or replace function public.admin_remove_offer(p_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare o public.offers;
+begin
+  select * into o from public.offers where id = p_id;
+  if not found then return; end if;
+  insert into public.notifications (user_id, text) values (o.owner, o.what || ' was removed by the Drop Update team.');
+  delete from public.offers where id = p_id;
+end $$;
+
+create or replace function public.admin_remove_photo(p_id uuid)
+returns setof text language plpgsql security definer set search_path = '' as $$
+begin
+  return query select file from public.photos where id = p_id;
+  delete from public.photos where id = p_id;
+end $$;
+
+create or replace function public.admin_clear_reports(p_kind text, p_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if p_kind = 'event' then delete from public.reports where update_id = p_id;
+  elsif p_kind = 'offer' then delete from public.offer_reports where offer_id = p_id;
+  elsif p_kind = 'photo' then delete from public.photo_reports where photo_id = p_id;
+  end if;
+end $$;
+
+-- Events are deleted 30 days after they end, with their photos. The app calls this when someone posts.
+create or replace function public.purge_old()
+returns setof text language plpgsql security definer set search_path = '' as $$
+begin
+  return query select p.file from public.photos p join public.updates u on u.id = p.update_id where u.ends < public.party_day() - 30;
+  delete from public.updates where ends < public.party_day() - 30;
+  delete from public.offers where expires_at < now() - interval '1 day';
+  delete from public.notifications where created_at < now() - interval '14 days';
+end $$;
+
+-- "Delete my account": everything a person made or did, and the picture files to erase.
+create or replace function public.erase_user(p_user uuid)
+returns setof text language plpgsql security definer set search_path = '' as $$
+begin
+  return query select file from public.photos
+    where device = p_user or update_id in (select id from public.updates where device = p_user);
+  delete from public.updates where device = p_user;
+  delete from public.photos where device = p_user;
+  delete from public.votes where device = p_user;
+  delete from public.reactions where device = p_user;
+  delete from public.reports where device = p_user;
+  delete from public.photo_reports where device = p_user;
+  delete from public.offers where owner = p_user;
+  delete from public.pings where from_user = p_user;
+  delete from public.offer_reports where user_id = p_user;
+  delete from public.notifications where user_id = p_user;
+end $$;
+
 -- Only the Next.js server (secret key) may call these. Browsers cannot.
 do $$
 declare f regprocedure;
 begin
   for f in select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname in ('party_day','feed','add_update','vote','report','remove_update','react','add_photo','report_photo','remove_photo',
-      'food_feed','add_offer','ping_offer','answer_ping','cancel_ping','close_offer','remove_offer','report_offer','notices','mark_notices_read')
+      'food_feed','add_offer','ping_offer','answer_ping','cancel_ping','close_offer','remove_offer','report_offer','notices','mark_notices_read',
+      'admin_overview','admin_remove_update','admin_remove_offer','admin_remove_photo','admin_clear_reports','purge_old','erase_user')
   loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
     execute format('grant execute on function %s to service_role', f);

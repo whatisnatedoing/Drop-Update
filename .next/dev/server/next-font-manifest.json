@@ -1,6 +1,6 @@
 {
   "app": {
-    "[project]/app/_not-found/page": [],
+    "[project]/app/cookies/page": [],
     "[project]/app/page": []
   },
   "appUsingSizeAdjust": false,

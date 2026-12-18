@@ -33,6 +33,9 @@ export interface EventItem extends NewEvent {
   r: Partial<Record<ReactionKind, number>>;
   my_r: ReactionKind[];
   photos: Photo[];
+  owner_name: string;
+  /** True when a signed-out visitor is looking: the exact place, note, photos and name are hidden. */
+  locked?: boolean;
 }
 
 export interface Feed {
@@ -77,12 +80,15 @@ export interface Offer {
   place: string;
   my_ping: { id: string; status: PingStatus; place: string } | null;
   pings: PingItem[];
+  locked?: boolean;
 }
 
 export interface Notice {
   id: string;
   text: string;
+  /** The food post or event this is about. */
   offer_id: string | null;
+  kind: "offer" | "event";
   read: boolean;
   created_at: string;
 }
@@ -102,3 +108,29 @@ export interface Person {
   id: string;
   name: string;
 }
+
+// Admin
+export interface Overview {
+  totals: {
+    events: number; events_live: number; offers: number; offers_open: number;
+    pings: number; approved: number; photos: number; people: number;
+  };
+  connections: {
+    id: string; what: string; kind: OfferKind; state: string; area: string;
+    poster: string; requester: string; status: PingStatus; message: string; created_at: string;
+  }[];
+  reported_events: { id: string; title: string; owner: string; state: string; reports: number; hidden: boolean }[];
+  reported_offers: { id: string; title: string; owner: string; state: string; reports: number; hidden: boolean }[];
+  reported_photos: { id: string; url: string; title: string; reports: number; hidden: boolean }[];
+  events: {
+    id: string; title: string; owner: string; state: string; area: string; starts: string; ends: string;
+    going: number; photos: number; reports: number; created_at: string;
+  }[];
+  offers: {
+    id: string; kind: OfferKind; what: string; owner: string; state: string; area: string;
+    status: "open" | "closed"; expires_at: string; pings: number; reports: number; created_at: string;
+  }[];
+  people: { name: string; posts: number; requests: number; last: string }[];
+}
+
+export type AdminKind = "event" | "offer" | "photo";

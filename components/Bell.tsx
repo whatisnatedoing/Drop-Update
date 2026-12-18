@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { ago } from "@/lib/date";
-import type { Notices } from "@/lib/types";
+import type { Notice, Notices } from "@/lib/types";
 import { useAuth } from "./Auth";
 import Icon from "./Icon";
 import Sheet from "./Sheet";
 
 /** The notification bell. Checks for news every 20 seconds while the app is open. */
-export default function Bell({ onNew, onOpenFood }: { onNew: (latest: string) => void; onOpenFood: () => void }) {
+export default function Bell({ onNew, onOpen }: { onNew: (latest: string) => void; onOpen: (notice: Notice) => void }) {
   const auth = useAuth();
   const [data, setData] = useState<Notices>({ items: [], unread: 0 });
   const [open, setOpen] = useState(false);
@@ -66,19 +66,20 @@ export default function Bell({ onNew, onOpenFood }: { onNew: (latest: string) =>
           <div className="sheet">
             <h2>Notifications</h2>
             {data.items.length === 0 ? (
-              <p className="note">Nothing yet. When person pings you or answers your ping, e go show here.</p>
+              <p className="note">Nothing yet. Requests, replies and people joining your events show here.</p>
             ) : (
               <ul className="notices">
                 {data.items.map((n) => (
                   <li key={n.id} className={n.read ? "" : "new"}>
-                    <p>{n.text}</p>
-                    <span>{ago(n.created_at)}</span>
+                    <button type="button" onClick={() => { setOpen(false); onOpen(n); }}>
+                      <p>{n.text}</p>
+                      <span>{ago(n.created_at)}</span>
+                    </button>
                   </li>
                 ))}
               </ul>
             )}
             <div className="actions">
-              {data.items.length > 0 && <button type="button" className="solid" onClick={() => { setOpen(false); onOpenFood(); }}>Open Food now</button>}
               <button type="button" className="plain" onClick={() => setOpen(false)}>Close</button>
             </div>
           </div>

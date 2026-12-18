@@ -16,7 +16,7 @@ export const POST = (request: Request, { params }: Context) =>
       return store.ping(id, who, parseMessage(body.message, "message", 200), parseMessage(body.place, "pickup spot", 300));
     if (body.action === "close") return store.closeOffer(id, who.id);
     if (body.action === "report") return store.reportOffer(id, who.id);
-    throw new UserError("That action no dey.");
+    throw new UserError("That action is not allowed.");
   });
 
 export const DELETE = (_request: Request, { params }: Context) =>

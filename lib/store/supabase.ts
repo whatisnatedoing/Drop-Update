@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { UserError } from "../errors";
-import type { EventItem, Notices, Offer } from "../types";
+import type { EventItem, Notices, Offer, Overview } from "../types";
 import type { Store } from "./types";
 
 type Row = Omit<EventItem, "photos"> & { photos: { id: string; file: string; mine: boolean }[] };
@@ -32,17 +32,17 @@ export function supabaseStore(url: string, secretKey: string): Store {
         photos: row.photos.map((p) => ({ id: p.id, mine: p.mine, url: bucket.getPublicUrl(p.file).data.publicUrl })),
       }));
     },
-    add: async (event, device) => void (await rpc("add_update", { p: event, p_device: device })),
+    add: async (event, who) => void (await rpc("add_update", { p: event, p_device: who.id, p_name: who.name })),
     vote: async (id, device, kind) => void (await rpc("vote", { p_id: id, p_device: device, p_kind: kind })),
-    react: async (id, device, kind) => void (await rpc("react", { p_id: id, p_device: device, p_kind: kind })),
+    react: async (id, who, kind) => void (await rpc("react", { p_id: id, p_device: who.id, p_kind: kind, p_name: who.name })),
     report: async (id, device) => void (await rpc("report", { p_id: id, p_device: device })),
     remove: async (id, device) => erase(await rpc<string[]>("remove_update", { p_id: id, p_device: device })),
-    async addPhoto(id, device, bytes) {
+    async addPhoto(id, who, bytes) {
       const file = `${randomUUID()}.jpg`;
       const { error } = await bucket.upload(file, bytes, { contentType: "image/jpeg" });
       if (error) throw new Error(`upload: ${error.message}`);
       try {
-        await rpc("add_photo", { p_id: id, p_device: device, p_file: file });
+        await rpc("add_photo", { p_id: id, p_device: who.id, p_file: file, p_name: who.name });
       } catch (e) {
         await erase([file]); // do not leave a picture nobody can see
         throw e;
@@ -63,5 +63,18 @@ export function supabaseStore(url: string, secretKey: string): Store {
     reportOffer: async (id, user) => void (await rpc("report_offer", { p_id: id, p_user: user })),
     notices: async (user) => await rpc<Notices>("notices", { p_user: user }),
     markRead: async (user) => void (await rpc("mark_notices_read", { p_user: user })),
+
+    async overview() {
+      const o = await rpc<Omit<Overview, "reported_photos"> & { reported_photos: (Omit<Overview["reported_photos"][number], "url"> & { file: string })[] }>("admin_overview", {});
+      return { ...o, reported_photos: o.reported_photos.map(({ file, ...p }) => ({ ...p, url: bucket.getPublicUrl(file).data.publicUrl })) };
+    },
+    async adminRemove(kind, id) {
+      if (kind === "event") await erase(await rpc<string[]>("admin_remove_update", { p_id: id }));
+      else if (kind === "photo") await erase(await rpc<string[]>("admin_remove_photo", { p_id: id }));
+      else await rpc("admin_remove_offer", { p_id: id });
+    },
+    adminClear: async (kind, id) => void (await rpc("admin_clear_reports", { p_kind: kind, p_id: id })),
+    eraseUser: async (user) => erase(await rpc<string[]>("erase_user", { p_user: user })),
+    purge: async () => erase(await rpc<string[]>("purge_old", {})),
   };
 }

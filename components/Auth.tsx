@@ -28,6 +28,8 @@ interface AuthState {
   signInPractice: (name: string) => Promise<void>;
   saveName: (name: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Deletes everything this person made, then the account. */
+  deleteAccount: () => Promise<void>;
 }
 
 const Context = createContext<AuthState | null>(null);
@@ -73,7 +75,10 @@ export function AuthProvider({ config, children }: { config: AuthConfig; childre
   }, [config.mode, supabase]);
 
   useEffect(() => {
-    setAuthHandler((code) => setSheet(code));
+    setAuthHandler((code) => {
+      if (code === "signin") setMe(null); // the session ran out
+      setSheet(code);
+    });
     if (config.mode === "supabase") {
       const auth = supabase().auth;
       setTokenProvider(async () => (await auth.getSession()).data.session?.access_token ?? null);
@@ -109,7 +114,7 @@ export function AuthProvider({ config, children }: { config: AuthConfig; childre
     async signInEmail(email) {
       keep("du-signing", true);
       const { error } = await supabase().auth.signInWithOtp({ email, options: { emailRedirectTo: `${location.origin}/` } });
-      if (error) throw new Error(error.status === 429 ? "Too many emails. Wait a few minutes and try again." : "We no fit send the link. Check the email and try again.");
+      if (error) throw new Error(error.status === 429 ? "Too many emails. Wait a few minutes and try again." : "We could not send the link. Check the email and try again.");
     },
     async signInPractice(name) {
       keep("du-signing", true);
@@ -125,6 +130,14 @@ export function AuthProvider({ config, children }: { config: AuthConfig; childre
     async signOut() {
       if (config.mode === "supabase") await supabase().auth.signOut();
       else await api("/api/auth/practice", "DELETE");
+      setMe(null);
+      setSheet(null);
+    },
+    async deleteAccount() {
+      await api("/api/me", "DELETE");
+      // The account is gone on the server, so only clear this browser's copy of the session.
+      if (config.mode === "supabase") await supabase().auth.signOut({ scope: "local" }).catch(() => undefined);
+      keep("du-signing", false);
       setMe(null);
       setSheet(null);
     },

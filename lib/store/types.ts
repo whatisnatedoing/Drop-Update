@@ -1,13 +1,14 @@
-import type { EventItem, NewEvent, NewOffer, Notices, Offer, Person, ReactionKind, VoteKind } from "../types";
+import type { AdminKind, EventItem, NewEvent, NewOffer, Notices, Offer, Overview, Person, ReactionKind, VoteKind } from "../types";
 
 export interface Store {
+  /** Everything here is keyed by account id now. The columns are still called "device". */
   feed(device: string): Promise<EventItem[]>;
-  add(event: NewEvent, device: string): Promise<void>;
+  add(event: NewEvent, who: Person): Promise<void>;
   vote(id: string, device: string, kind: VoteKind): Promise<void>;
-  react(id: string, device: string, kind: ReactionKind): Promise<void>;
+  react(id: string, who: Person, kind: ReactionKind): Promise<void>;
   report(id: string, device: string): Promise<void>;
   remove(id: string, device: string): Promise<void>;
-  addPhoto(id: string, device: string, bytes: Uint8Array): Promise<void>;
+  addPhoto(id: string, who: Person, bytes: Uint8Array): Promise<void>;
   reportPhoto(photoId: string, device: string): Promise<void>;
   removePhoto(photoId: string, device: string): Promise<void>;
 
@@ -22,4 +23,13 @@ export interface Store {
   reportOffer(id: string, user: string): Promise<void>;
   notices(user: string): Promise<Notices>;
   markRead(user: string): Promise<void>;
+
+  // Admin and housekeeping
+  overview(): Promise<Overview>;
+  adminRemove(kind: AdminKind, id: string): Promise<void>;
+  adminClear(kind: AdminKind, id: string): Promise<void>;
+  /** Deletes everything this account made or did. */
+  eraseUser(user: string): Promise<void>;
+  /** Old events, food posts and notifications. Safe to call often. */
+  purge(): Promise<void>;
 }

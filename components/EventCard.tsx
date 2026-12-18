@@ -7,6 +7,8 @@ import type { EventItem, VoteKind } from "@/lib/types";
 import Icon from "./Icon";
 
 export interface CardActions {
+  /** Present when a signed-out person can be asked to sign in. */
+  unlock?: () => void;
   vote: (event: EventItem, kind: VoteKind) => void;
   go: (event: EventItem) => void;
   remove: (event: EventItem) => void;
@@ -33,7 +35,7 @@ export default function EventCard({ event: e, today, index, actions }: {
   const shown = e.photos.slice(0, 3);
 
   return (
-    <article className="event" style={{ "--i": Math.min(index, 6) } as React.CSSProperties}>
+    <article className="event" id={`e-${e.id}`}>
       {shown.length > 0 && (
         <div className={`mosaic n${shown.length}`}>
           {shown.map((p, i) => (
@@ -59,34 +61,42 @@ export default function EventCard({ event: e, today, index, actions }: {
       </div>
       {e.note && <p className="note">{e.note}</p>}
 
-      {onNow && (
-        <div className="vote">
-          <span>Still on?</span>
-          <div className="seg">
-            <button type="button" className="yes" aria-pressed={e.my_vote === "dey"} onClick={() => actions.vote(e, "dey")}>Yes · {e.dey}</button>
-            <button type="button" className="no" aria-pressed={e.my_vote === "don"} onClick={() => actions.vote(e, "don")}>No · {e.don}</button>
+      {e.locked ? (
+        actions.unlock && (
+          <div className="row">
+            <button type="button" className="pill go" onClick={actions.unlock}>Sign in to see details</button>
           </div>
-        </div>
-      )}
-
-      <div className="row">
-        <button type="button" className="pill go" aria-pressed={going} onClick={() => actions.go(e)}>
-          {going ? "You dey go" : "I dey go"}{(e.r.go ?? 0) > 0 && ` · ${e.r.go}`}
-        </button>
+        )
+      ) : (
+        <>
         {onNow && (
-          <button type="button" className="pill" onClick={() => actions.snap(e)}><Icon name="camera" size={18} />Photo</button>
+          <div className="vote">
+            <span>Still on?</span>
+            <div className="seg">
+              <button type="button" className="yes" aria-pressed={e.my_vote === "dey"} onClick={() => actions.vote(e, "dey")}>Yes · {e.dey}</button>
+              <button type="button" className="no" aria-pressed={e.my_vote === "don"} onClick={() => actions.vote(e, "don")}>No · {e.don}</button>
+            </div>
+          </div>
         )}
-        <a className="pill round spread" href={mapUrl(e)} target="_blank" rel="noopener noreferrer" aria-label="Open in Maps" title="Open in Maps"><Icon name="map" /></a>
-        <a className="pill round" href={`https://wa.me/?text=${encodeURIComponent(share)}`} target="_blank" rel="noopener noreferrer" aria-label="Share on WhatsApp" title="Share on WhatsApp"><Icon name="share" /></a>
-      </div>
-      <button
-        type="button"
-        className="link small"
-        style={{ justifySelf: "end", marginTop: -8 }}
-        onClick={() => (!armed ? setArmed(true) : e.mine ? actions.remove(e) : actions.report(e))}
-      >
-        {e.mine ? (armed ? "Tap again to delete" : "Delete") : armed ? "Tap again to report" : "Report"}
-      </button>
+
+        <div className="row">
+          <button type="button" className="pill go" aria-pressed={going} onClick={() => actions.go(e)}>
+            {going ? "You dey go" : "I dey go"}{(e.r.go ?? 0) > 0 && ` · ${e.r.go}`}
+          </button>
+          {onNow && (
+            <button type="button" className="pill" onClick={() => actions.snap(e)}><Icon name="camera" size={18} />Photo</button>
+          )}
+          <a className="pill round spread" href={mapUrl(e)} target="_blank" rel="noopener noreferrer" aria-label="Open in Maps" title="Open in Maps"><Icon name="map" /></a>
+          <a className="pill round" href={`https://wa.me/?text=${encodeURIComponent(share)}`} target="_blank" rel="noopener noreferrer" aria-label="Share on WhatsApp" title="Share on WhatsApp"><Icon name="share" /></a>
+        </div>
+        <div className="foot">
+          <span>{e.owner_name && `Dropped by ${e.owner_name}`}</span>
+          <button type="button" className="link small" onClick={() => (!armed ? setArmed(true) : e.mine ? actions.remove(e) : actions.report(e))}>
+            {e.mine ? (armed ? "Tap again to delete" : "Delete") : armed ? "Tap again to report" : "Report"}
+          </button>
+        </div>
+        </>
+      )}
     </article>
   );
 }

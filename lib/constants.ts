@@ -4,6 +4,6 @@ export const STATES = ["Abia", "Adamawa", "Akwa Ibom", "Anambra", "Bauchi", "Bay
 
 export const TYPES = ["Party", "Festival", "Concert", "Wedding", "Church / carol", "Food fair", "Giveaway", "Other"];
 
-export const FOOD: Record<Food, string> = { food: "Food dey", drinks: "Drinks only", paid: "Come with your money" };
+export const FOOD: Record<Food, string> = { food: "Food available", drinks: "Drinks only", paid: "Food for sale" };
 
 export const ENTRY: Record<Entry, string> = { free: "Free entry", ticket: "Ticket", invite: "Invite only" };

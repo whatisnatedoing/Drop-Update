@@ -15,5 +15,5 @@ export const POST = (request: Request, { params }: Context) =>
     if (body.action === "approve") return store.answer(id, who.id, true, parseMessage(body.place, "pickup spot", 300));
     if (body.action === "decline") return store.answer(id, who.id, false, "");
     if (body.action === "cancel") return store.cancelPing(id, who.id);
-    throw new UserError("That action no dey.");
+    throw new UserError("That action is not allowed.");
   });

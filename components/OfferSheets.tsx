@@ -11,7 +11,7 @@ export function PingSheet({ offer, onClose, onSend }: {
   onSend: (message: string, place: string) => Promise<void>;
 }) {
   return (
-    <Sheet open={!!offer} onClose={onClose} aria-label="Send a ping">
+    <Sheet open={!!offer} onClose={onClose} aria-label="Ask for food">
       {offer && <PingFields key={offer.id} offer={offer} onClose={onClose} onSend={onSend} />}
     </Sheet>
   );
@@ -39,17 +39,17 @@ function PingFields({ offer, onClose, onSend }: { offer: Offer; onClose: () => v
       <p className="note">
         {have
           ? `${offer.owner_name} go see your name and message. If they approve, you go see the pickup spot.`
-          : `Tell ${offer.owner_name} where to collect am. Only ${offer.owner_name} go see this spot.`}
+          : `Tell ${offer.owner_name} where to collect it. Only ${offer.owner_name} will see this spot.`}
       </p>
       {!have && (
-        <label>Where person fit collect am
+        <label>Where they can collect it
           <textarea name="place" required minLength={3} maxLength={300} rows={2} placeholder="Address or Maps link" />
         </label>
       )}
-      <label>Message<textarea name="message" maxLength={200} rows={2} placeholder={have ? "I fit reach in 20 minutes" : "I get 2 cups, still cold"} /></label>
+      <label>Message<textarea name="message" maxLength={200} rows={2} placeholder={have ? "I can reach in 20 minutes" : "I have 2 cups, still cold"} /></label>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
-        <button className="solid" disabled={busy}>{busy ? "Sending…" : "Send ping"}</button>
+        <button className="solid" disabled={busy}>{busy ? "Sending…" : "Send request"}</button>
         <button type="button" className="plain" onClick={onClose}>Cancel</button>
       </div>
     </form>
@@ -90,7 +90,7 @@ function ApproveFields({ offer, ping, onClose, onSend }: { offer: Offer; ping: P
       <label>Pickup spot
         <textarea name="place" required minLength={3} maxLength={300} rows={3} defaultValue={offer.place} placeholder="Address or Maps link" />
       </label>
-      <p className="note small">Only {ping.from_name} go see this spot. Everybody else no go see am.</p>
+      <p className="note small">Only {ping.from_name} will see this spot. Nobody else can.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
         <button className="solid" disabled={busy}>{busy ? "Sending…" : "Approve and share spot"}</button>

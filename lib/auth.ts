@@ -2,8 +2,8 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { cookies, headers } from "next/headers";
-import { AuthError, UserError } from "./errors";
-import { practice } from "./store";
+import { AuthError, NotFound, UserError } from "./errors";
+import { getStore, practice } from "./store";
 import { practiceUsers } from "./store/memory-food";
 import type { Me, Person } from "./types";
 import { isUuid, parseName } from "./validate";
@@ -31,19 +31,58 @@ const nameOf = (metadata: Record<string, unknown> | undefined) => {
   return typeof n === "string" && n.trim() ? n.trim().slice(0, 30) : null;
 };
 
+interface Identity extends Me { email: string; verified: boolean }
+
 /** Who is signed in, or null. The browser's word is never trusted: the token is checked with Supabase. */
-export async function currentUser(): Promise<Me | null> {
+async function identify(): Promise<Identity | null> {
   if (practice) {
     const id = (await cookies()).get(COOKIE)?.value;
     const user = id && isUuid(id) ? practiceUsers().get(id) : undefined;
-    return user ? { id: user.id, name: user.name } : null;
+    return user ? { id: user.id, name: user.name, email: "", verified: true } : null;
   }
   const token = await bearer();
   if (!token) return null;
   const { data, error } = await supabase().auth.getUser(token);
   if (error || !data.user) return null;
-  return { id: data.user.id, name: nameOf(data.user.user_metadata) };
+  return { id: data.user.id, name: nameOf(data.user.user_metadata), email: (data.user.email ?? "").toLowerCase(), verified: !!data.user.email_confirmed_at };
 }
+
+export async function currentUser(): Promise<Me | null> {
+  const who = await identify();
+  return who && { id: who.id, name: who.name };
+}
+
+const adminEmails = (process.env.ADMIN_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+
+/** Admin means: signed in with an email you listed in ADMIN_EMAILS, and Supabase has confirmed that email. */
+export async function isAdmin() {
+  const who = await identify();
+  if (!who) return false;
+  if (practice) return process.env.NODE_ENV !== "production" || process.env.PRACTICE_ADMIN === "1";
+  return who.verified && !!who.email && adminEmails.includes(who.email);
+}
+
+/** Anyone who is not an admin gets a plain "not found", the same as a page that does not exist. */
+export async function requireAdmin() {
+  if (!(await isAdmin())) throw new NotFound();
+}
+
+/** Deletes everything this person made, then the account itself. */
+export async function deleteAccount() {
+  const me = await currentUser();
+  if (!me) throw new AuthError("Sign in first.", "signin");
+  await getStore().eraseUser(me.id);
+  if (practice) {
+    practiceUsers().delete(me.id);
+    (await cookies()).delete(COOKIE);
+    return;
+  }
+  const { error } = await supabase().auth.admin.deleteUser(me.id);
+  if (error) throw new Error(`deleteUser: ${error.message}`);
+}
+
+/** What the browser needs to start a sign-in. The publishable key is meant for browsers. */
+export const authConfig = () => ({ mode: authMode, url: authMode === "supabase" ? process.env.SUPABASE_URL! : "", key: publishableKey ?? "" });
 
 /** For actions that need a person with a name. */
 export async function requireUser(): Promise<Person> {

@@ -2,6 +2,8 @@ module.exports=[(()=>{"use strict";return["[project]/app/api/me/route.ts [app-ro
 
 
 __turbopack_context__.s([
+    "DELETE",
+    ()=>DELETE,
     "GET",
     ()=>GET,
     "PUT",
@@ -13,25 +15,35 @@ var __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$server$2e$ts__$5b$app
 ;
 const GET = ()=>(0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$server$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["handle"])(async ()=>({
             user: await (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$auth$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["currentUser"])(),
-            mode: __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$auth$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["authMode"]
+            mode: __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$auth$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["authMode"],
+            admin: await (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$auth$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["isAdmin"])()
         }));
 const PUT = (request)=>(0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$server$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["handle"])(async ()=>{
         await (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$auth$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["setName"])((await request.json().catch(()=>null) ?? {}).name);
     });
+const DELETE = ()=>(0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$server$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["handle"])(__TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$auth$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["deleteAccount"]);
 }),"[project]/lib/auth.ts [app-route] (ecmascript)",((__turbopack_context__) => {
 
 
 __turbopack_context__.s([
+    "authConfig",
+    ()=>authConfig,
     "authMode",
     ()=>authMode,
     "currentUser",
     ()=>currentUser,
+    "deleteAccount",
+    ()=>deleteAccount,
+    "isAdmin",
+    ()=>isAdmin,
     "practiceSignIn",
     ()=>practiceSignIn,
     "practiceSignOut",
     ()=>practiceSignOut,
     "publishableKey",
     ()=>publishableKey,
+    "requireAdmin",
+    ()=>requireAdmin,
     "requireUser",
     ()=>requireUser,
     "setName",
@@ -72,13 +84,15 @@ const nameOf = (metadata)=>{
     const n = metadata?.display_name;
     return typeof n === "string" && n.trim() ? n.trim().slice(0, 30) : null;
 };
-async function currentUser() {
+/** Who is signed in, or null. The browser's word is never trusted: the token is checked with Supabase. */ async function identify() {
     if (__TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$index$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["practice"]) {
         const id = (await (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$headers$2e$js__$5b$app$2d$route$5d$__$28$ecmascript$29$__["cookies"])()).get(COOKIE)?.value;
         const user = id && (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$validate$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["isUuid"])(id) ? (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$memory$2d$food$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["practiceUsers"])().get(id) : undefined;
         return user ? {
             id: user.id,
-            name: user.name
+            name: user.name,
+            email: "",
+            verified: true
         } : null;
     }
     const token = await bearer();
@@ -87,9 +101,45 @@ async function currentUser() {
     if (error || !data.user) return null;
     return {
         id: data.user.id,
-        name: nameOf(data.user.user_metadata)
+        name: nameOf(data.user.user_metadata),
+        email: (data.user.email ?? "").toLowerCase(),
+        verified: !!data.user.email_confirmed_at
     };
 }
+async function currentUser() {
+    const who = await identify();
+    return who && {
+        id: who.id,
+        name: who.name
+    };
+}
+const adminEmails = (process.env.ADMIN_EMAILS ?? "").split(",").map((e)=>e.trim().toLowerCase()).filter(Boolean);
+async function isAdmin() {
+    const who = await identify();
+    if (!who) return false;
+    if (__TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$index$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["practice"]) return ("TURBOPACK compile-time value", "development") !== "production" || process.env.PRACTICE_ADMIN === "1";
+    return who.verified && !!who.email && adminEmails.includes(who.email);
+}
+async function requireAdmin() {
+    if (!await isAdmin()) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["NotFound"]();
+}
+async function deleteAccount() {
+    const me = await currentUser();
+    if (!me) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["AuthError"]("Sign in first.", "signin");
+    await (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$index$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["getStore"])().eraseUser(me.id);
+    if (__TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$index$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["practice"]) {
+        (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$memory$2d$food$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["practiceUsers"])().delete(me.id);
+        (await (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$headers$2e$js__$5b$app$2d$route$5d$__$28$ecmascript$29$__["cookies"])()).delete(COOKIE);
+        return;
+    }
+    const { error } = await supabase().auth.admin.deleteUser(me.id);
+    if (error) throw new Error(`deleteUser: ${error.message}`);
+}
+const authConfig = ()=>({
+        mode: authMode,
+        url: authMode === "supabase" ? process.env.SUPABASE_URL : "",
+        key: publishableKey ?? ""
+    });
 async function requireUser() {
     const me = await currentUser();
     if (!me) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["AuthError"]("Sign in first.", "signin");
@@ -209,9 +259,9 @@ const TYPES = [
     "Other"
 ];
 const FOOD = {
-    food: "Food dey",
+    food: "Food available",
     drinks: "Drinks only",
-    paid: "Come with your money"
+    paid: "Food for sale"
 };
 const ENTRY = {
     free: "Free entry",
@@ -310,6 +360,8 @@ function left(iso) {
 /** An error whose message is safe to show to the person using the app. */ __turbopack_context__.s([
     "AuthError",
     ()=>AuthError,
+    "NotFound",
+    ()=>NotFound,
     "UserError",
     ()=>UserError
 ]);
@@ -321,50 +373,29 @@ class AuthError extends UserError {
         super(message), this.code = code;
     }
 }
+class NotFound extends Error {
+}
 }),"[project]/lib/server.ts [app-route] (ecmascript)",((__turbopack_context__) => {
 
 
 __turbopack_context__.s([
+    "NOBODY",
+    ()=>NOBODY,
     "checkId",
     ()=>checkId,
-    "getDevice",
-    ()=>getDevice,
     "handle",
     ()=>handle,
-    "peekDevice",
-    ()=>peekDevice
+    "housekeeping",
+    ()=>housekeeping
 ]);
-var __TURBOPACK__imported__module__$5b$externals$5d2f$node$3a$crypto__$5b$external$5d$__$28$node$3a$crypto$2c$__cjs$29$__ = __turbopack_context__.i("[externals]/node:crypto [external] (node:crypto, cjs)");
-var __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$headers$2e$js__$5b$app$2d$route$5d$__$28$ecmascript$29$__ = __turbopack_context__.i("[project]/node_modules/next/headers.js [app-route] (ecmascript)");
 var __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__ = __turbopack_context__.i("[project]/lib/errors.ts [app-route] (ecmascript)");
 var __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$validate$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__ = __turbopack_context__.i("[project]/lib/validate.ts [app-route] (ecmascript)");
 ;
 ;
 ;
-;
-;
-const COOKIE = "du_device";
 const NOBODY = "00000000-0000-0000-0000-000000000000";
-async function peekDevice() {
-    const value = (await (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$headers$2e$js__$5b$app$2d$route$5d$__$28$ecmascript$29$__["cookies"])()).get(COOKIE)?.value;
-    return value && (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$validate$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["isUuid"])(value) ? value : NOBODY;
-}
-async function getDevice() {
-    const jar = await (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$headers$2e$js__$5b$app$2d$route$5d$__$28$ecmascript$29$__["cookies"])();
-    const value = jar.get(COOKIE)?.value;
-    if (value && (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$validate$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["isUuid"])(value)) return value;
-    const id = (0, __TURBOPACK__imported__module__$5b$externals$5d2f$node$3a$crypto__$5b$external$5d$__$28$node$3a$crypto$2c$__cjs$29$__["randomUUID"])();
-    jar.set(COOKIE, id, {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: ("TURBOPACK compile-time value", "development") === "production",
-        maxAge: 60 * 60 * 24 * 365,
-        path: "/"
-    });
-    return id;
-}
 function checkId(id) {
-    if (!(0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$validate$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["isUuid"])(id)) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("That update no dey.");
+    if (!(0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$validate$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["isUuid"])(id)) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("That update does not exist.");
     return id;
 }
 async function handle(work) {
@@ -373,6 +404,11 @@ async function handle(work) {
             ok: true
         });
     } catch (error) {
+        if (error instanceof __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["NotFound"]) return Response.json({
+            error: "Not found"
+        }, {
+            status: 404
+        });
         if (error instanceof __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["AuthError"]) return Response.json({
             error: error.message,
             code: error.code
@@ -391,6 +427,13 @@ async function handle(work) {
             status: 500
         });
     }
+}
+let lastPurge = 0;
+async function housekeeping() {
+    if (Date.now() - lastPurge < 600e3) return;
+    lastPurge = Date.now();
+    const { getStore } = await __turbopack_context__.A("[project]/lib/store/index.ts [app-route] (ecmascript, async loader)");
+    await getStore().purge().catch((e)=>console.error("purge failed", e));
 }
 }),"[project]/lib/store/index.ts [app-route] (ecmascript)",((__turbopack_context__) => {
 
@@ -416,10 +459,24 @@ const getStore = ()=>store ??= url && key ? (0, __TURBOPACK__imported__module__$
 
 // Practice mode for food sharing. Same rules as the food section of supabase/setup.sql.
 __turbopack_context__.s([
+    "adminRemoveOffer",
+    ()=>adminRemoveOffer,
+    "clearOfferReports",
+    ()=>clearOfferReports,
+    "eraseFood",
+    ()=>eraseFood,
+    "foodWorld",
+    ()=>foodWorld,
     "memoryFood",
     ()=>memoryFood,
+    "notify",
+    ()=>notify,
+    "notifyOnce",
+    ()=>notifyOnce,
     "practiceUsers",
-    ()=>practiceUsers
+    ()=>practiceUsers,
+    "purgeFood",
+    ()=>purgeFood
 ]);
 var __TURBOPACK__imported__module__$5b$externals$5d2f$node$3a$crypto__$5b$external$5d$__$28$node$3a$crypto$2c$__cjs$29$__ = __turbopack_context__.i("[externals]/node:crypto [external] (node:crypto, cjs)");
 var __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__ = __turbopack_context__.i("[project]/lib/errors.ts [app-route] (ecmascript)");
@@ -427,31 +484,61 @@ var __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app
 ;
 ;
 const holder = globalThis;
-const world = ()=>holder.dropFood ??= {
+const foodWorld = ()=>holder.dropFood ??= {
         offers: [],
         pings: [],
         notes: [],
         users: new Map()
     };
-const practiceUsers = ()=>world().users;
+const practiceUsers = ()=>foodWorld().users;
 const HOUR = 3600e3;
 const live = (o)=>o.status === "open" && o.expires > Date.now();
-const notify = (user, text, offer)=>world().notes.push({
+const notify = (user, text, ref, kind = "offer")=>foodWorld().notes.push({
         id: (0, __TURBOPACK__imported__module__$5b$externals$5d2f$node$3a$crypto__$5b$external$5d$__$28$node$3a$crypto$2c$__cjs$29$__["randomUUID"])(),
         user,
         text,
-        offer_id: offer,
+        offer_id: ref,
+        kind,
         read: false,
         created_at: new Date().toISOString()
     });
+const notifyOnce = (user, text, ref, kind, windowMs)=>{
+    const since = Date.now() - windowMs;
+    if (!foodWorld().notes.some((n)=>n.user === user && n.text === text && n.offer_id === ref && Date.parse(n.created_at) > since)) notify(user, text, ref, kind);
+};
 const offerOf = (id)=>{
-    const o = world().offers.find((x)=>x.id === id);
-    if (!o) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("E don finish.");
+    const o = foodWorld().offers.find((x)=>x.id === id);
+    if (!o) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("That one has finished.");
     return o;
 };
+function adminRemoveOffer(id) {
+    const w = foodWorld();
+    const o = w.offers.find((x)=>x.id === id);
+    if (!o) return;
+    notify(o.owner, `${o.what} was removed by the Drop Update team.`, id);
+    w.offers = w.offers.filter((x)=>x.id !== id);
+    w.pings = w.pings.filter((x)=>x.offer !== id);
+}
+const clearOfferReports = (id)=>foodWorld().offers.find((x)=>x.id === id)?.reports.clear();
+function eraseFood(user) {
+    const w = foodWorld();
+    const mine = new Set(w.offers.filter((o)=>o.owner === user).map((o)=>o.id));
+    w.offers = w.offers.filter((o)=>o.owner !== user);
+    w.pings = w.pings.filter((g)=>g.from !== user && !mine.has(g.offer));
+    w.notes = w.notes.filter((n)=>n.user !== user);
+    for (const o of w.offers)o.reports.delete(user);
+    w.users.delete(user);
+}
+function purgeFood() {
+    const w = foodWorld();
+    w.offers = w.offers.filter((o)=>o.expires > Date.now() - 24 * HOUR);
+    const ids = new Set(w.offers.map((o)=>o.id));
+    w.pings = w.pings.filter((g)=>ids.has(g.offer));
+    w.notes = w.notes.filter((n)=>Date.parse(n.created_at) > Date.now() - 14 * 24 * HOUR);
+}
 const memoryFood = {
     async food (user) {
-        const w = world();
+        const w = foodWorld();
         return w.offers.filter((o)=>live(o) && o.reports.size < 3 && !o.reports.has(user)).sort((a, b)=>b.at - a.at).map((o)=>{
             const mine = o.owner === user;
             const mineP = w.pings.find((g)=>g.offer === o.id && g.from === user && g.status !== "cancelled");
@@ -484,10 +571,10 @@ const memoryFood = {
         });
     },
     async addOffer ({ hours, ...o }, who) {
-        const w = world();
+        const w = foodWorld();
         w.offers = w.offers.filter((x)=>x.expires > Date.now() - 24 * HOUR);
         const mine = w.offers.filter((x)=>x.owner === who.id);
-        if (mine.filter((x)=>x.at > Date.now() - HOUR).length >= 5) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("You don post plenty. Try again in one hour.");
+        if (mine.filter((x)=>x.at > Date.now() - HOUR).length >= 5) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("You have posted a lot. Try again in an hour.");
         if (mine.filter(live).length >= 3) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("You get 3 posts running. Close one first.");
         w.offers.push({
             ...o,
@@ -501,16 +588,16 @@ const memoryFood = {
         });
     },
     async ping (offerId, who, message, place) {
-        const w = world();
+        const w = foodWorld();
         const o = w.offers.find((x)=>x.id === offerId && live(x));
-        if (!o) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("E don finish.");
-        if (o.owner === who.id) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("This one na your own post.");
+        if (!o) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("That one has finished.");
+        if (o.owner === who.id) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("This is your own post.");
         if (o.kind === "need" && place.trim().length < 3) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("Add the pickup spot.");
-        if (w.pings.filter((g)=>g.from === who.id && g.at > Date.now() - HOUR).length >= 20) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("You don ping plenty. Try again in one hour.");
+        if (w.pings.filter((g)=>g.from === who.id && g.at > Date.now() - HOUR).length >= 20) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("You have asked a lot. Try again in an hour.");
         const spot = o.kind === "need" ? place.trim() : "";
         const g = w.pings.find((x)=>x.offer === offerId && x.from === who.id);
         if (g) {
-            if (g.status === "pending" || g.status === "approved") throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("You don ping this one already.");
+            if (g.status === "pending" || g.status === "approved") throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("You already asked for this one.");
             if (g.status === "declined") throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("This one no work out.");
             Object.assign(g, {
                 status: "pending",
@@ -531,15 +618,15 @@ const memoryFood = {
                 at: Date.now()
             });
         }
-        notify(o.owner, o.kind === "have" ? `${who.name} wan collect your ${o.what}` : `${who.name} get ${o.what} for you`, o.id);
+        notify(o.owner, o.kind === "have" ? `${who.name} wants to collect your ${o.what}` : `${who.name} has ${o.what} for you`, o.id);
     },
     async answer (pingId, user, approve, place) {
-        const g = world().pings.find((x)=>x.id === pingId);
-        if (!g) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("That ping no dey again.");
+        const g = foodWorld().pings.find((x)=>x.id === pingId);
+        if (!g) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("That request is gone.");
         const o = offerOf(g.offer);
-        if (o.owner !== user) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("Only the person who posted fit answer.");
-        if (g.status !== "pending") throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("You don answer this one already.");
-        if (o.status !== "open") throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("E don finish.");
+        if (o.owner !== user) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("Only the person who posted can answer.");
+        if (g.status !== "pending") throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("You already answered this one.");
+        if (o.status !== "open") throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("That one has finished.");
         if (approve) {
             const spot = o.kind === "have" ? place.trim() || o.place.trim() : g.place;
             if (spot.length < 3) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("Add the pickup spot.");
@@ -547,39 +634,39 @@ const memoryFood = {
                 status: "approved",
                 place: spot
             });
-            notify(g.from, o.kind === "have" ? `${o.owner_name} approve you for ${o.what}. Your pickup spot dey ready.` : `${o.owner_name} accept your ${o.what}.`, o.id);
+            notify(g.from, o.kind === "have" ? `${o.owner_name} approved you for ${o.what}. Your pickup spot is ready.` : `${o.owner_name} accepted your ${o.what}.`, o.id);
         } else {
             g.status = "declined";
-            notify(g.from, `${o.owner_name} no fit do ${o.what} this time.`, o.id);
+            notify(g.from, `${o.owner_name} cannot do ${o.what} this time.`, o.id);
         }
     },
     async cancelPing (pingId, user) {
-        const g = world().pings.find((x)=>x.id === pingId && x.from === user && (x.status === "pending" || x.status === "approved"));
+        const g = foodWorld().pings.find((x)=>x.id === pingId && x.from === user && (x.status === "pending" || x.status === "approved"));
         if (!g) return;
         g.status = "cancelled";
         const o = offerOf(g.offer);
-        notify(o.owner, `${g.name} cancel for ${o.what}.`, o.id);
+        notify(o.owner, `${g.name} cancelled their request for ${o.what}.`, o.id);
     },
     async closeOffer (id, user) {
-        const w = world();
+        const w = foodWorld();
         const o = w.offers.find((x)=>x.id === id && x.owner === user && x.status === "open");
         if (!o) return;
         o.status = "closed";
-        for (const g of w.pings.filter((x)=>x.offer === id && (x.status === "pending" || x.status === "approved")))notify(g.from, `${o.what} don finish.`, id);
+        for (const g of w.pings.filter((x)=>x.offer === id && (x.status === "pending" || x.status === "approved")))notify(g.from, `${o.what} is finished.`, id);
     },
     async removeOffer (id, user) {
-        const w = world();
+        const w = foodWorld();
         const o = w.offers.find((x)=>x.id === id && x.owner === user);
         if (!o) return;
-        if (o.status === "open") for (const g of w.pings.filter((x)=>x.offer === id && (x.status === "pending" || x.status === "approved")))notify(g.from, `${o.what} don finish.`, id);
+        if (o.status === "open") for (const g of w.pings.filter((x)=>x.offer === id && (x.status === "pending" || x.status === "approved")))notify(g.from, `${o.what} is finished.`, id);
         w.offers = w.offers.filter((x)=>x.id !== id);
         w.pings = w.pings.filter((x)=>x.offer !== id);
     },
     async reportOffer (id, user) {
-        world().offers.find((x)=>x.id === id)?.reports.add(user);
+        foodWorld().offers.find((x)=>x.id === id)?.reports.add(user);
     },
     async notices (user) {
-        const w = world();
+        const w = foodWorld();
         w.notes = w.notes.filter((n)=>!(n.user === user && Date.parse(n.created_at) < Date.now() - 14 * 24 * HOUR));
         const mine = w.notes.filter((n)=>n.user === user).sort((a, b)=>b.created_at.localeCompare(a.created_at));
         return {
@@ -588,7 +675,7 @@ const memoryFood = {
         };
     },
     async markRead (user) {
-        for (const n of world().notes)if (n.user === user) n.read = true;
+        for (const n of foodWorld().notes)if (n.user === user) n.read = true;
     }
 };
 }),"[project]/lib/store/memory.ts [app-route] (ecmascript)",((__turbopack_context__) => {
@@ -617,7 +704,7 @@ const events = ()=>holder.dropUpdate ??= [];
 const onToday = (e)=>e.starts <= (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$date$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["partyDay"])() && e.ends >= (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$date$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["partyDay"])();
 const find = (id)=>{
     const e = events().find((x)=>x.id === id);
-    if (!e) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("That update no dey again.");
+    if (!e) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("That update is gone.");
     return e;
 };
 const mustBeOn = (id)=>{
@@ -655,12 +742,13 @@ const memoryStore = {
             };
         });
     },
-    async add (event, device) {
-        if (lastHour(events(), device) >= 5) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("You don post plenty. Try again in one hour.");
+    async add (event, who) {
+        if (lastHour(events(), who.id) >= 5) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("You have posted a lot. Try again in an hour.");
         events().push({
             ...event,
             id: (0, __TURBOPACK__imported__module__$5b$externals$5d2f$node$3a$crypto__$5b$external$5d$__$28$node$3a$crypto$2c$__cjs$29$__["randomUUID"])(),
-            device,
+            device: who.id,
+            owner_name: who.name,
             at: Date.now(),
             votes: new Map(),
             reactions: new Map(),
@@ -674,11 +762,14 @@ const memoryStore = {
             day: (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$date$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["partyDay"])()
         });
     },
-    async react (id, device, kind) {
+    async react (id, who, kind) {
         const e = kind === "go" ? find(id) : mustBeOn(id);
-        const set = e.reactions.get(device) ?? new Set();
-        if (!set.delete(kind)) set.add(kind);
-        e.reactions.set(device, set);
+        const set = e.reactions.get(who.id) ?? new Set();
+        if (!set.delete(kind)) {
+            set.add(kind);
+            if (kind === "go" && e.device !== who.id) (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$memory$2d$food$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["notifyOnce"])(e.device, `${who.name} is going to ${e.title}`, e.id, "event", 24 * 3600e3);
+        }
+        e.reactions.set(who.id, set);
     },
     async report (id, device) {
         find(id).reports.add(device);
@@ -686,24 +777,177 @@ const memoryStore = {
     async remove (id, device) {
         holder.dropUpdate = events().filter((e)=>!(e.id === id && e.device === device));
     },
-    async addPhoto (id, device, bytes) {
+    async addPhoto (id, who, bytes) {
         const e = mustBeOn(id);
         const all = events().flatMap((x)=>x.photos);
-        if (lastHour(all, device) >= 10) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("You don post plenty photos. Try again in one hour.");
-        if (all.length >= 100) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("Practice mode don full. Delete some photos.");
+        if (lastHour(all, who.id) >= 10) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("You have posted a lot of photos. Try again in an hour.");
+        if (all.length >= 100) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("Practice mode is full. Delete some photos.");
         e.photos.unshift({
             id: (0, __TURBOPACK__imported__module__$5b$externals$5d2f$node$3a$crypto__$5b$external$5d$__$28$node$3a$crypto$2c$__cjs$29$__["randomUUID"])(),
-            device,
+            device: who.id,
             at: Date.now(),
             bytes,
             reports: new Set()
         });
+        if (e.device !== who.id) (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$memory$2d$food$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["notifyOnce"])(e.device, `${who.name} added a photo to ${e.title}`, e.id, "event", 3600e3);
     },
     async reportPhoto (photoId, device) {
         events().flatMap((e)=>e.photos).find((p)=>p.id === photoId)?.reports.add(device);
     },
     async removePhoto (photoId, device) {
         for (const e of events())e.photos = e.photos.filter((p)=>!(p.id === photoId && p.device === device));
+    },
+    async overview () {
+        const w = (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$memory$2d$food$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["foodWorld"])();
+        const all = events();
+        const iso = (t)=>new Date(t).toISOString();
+        const people = new Map();
+        const touch = (id, name, kind, at)=>{
+            const p = people.get(id) ?? {
+                name,
+                posts: 0,
+                requests: 0,
+                last: 0
+            };
+            p[kind]++;
+            if (at >= p.last) {
+                p.last = at;
+                p.name = name;
+            }
+            people.set(id, p);
+        };
+        for (const e of all)touch(e.device, e.owner_name, "posts", e.at);
+        for (const o of w.offers)touch(o.owner, o.owner_name, "posts", o.at);
+        for (const g of w.pings)touch(g.from, g.name, "requests", g.at);
+        const everyone = new Set([
+            ...all.map((e)=>e.device),
+            ...all.flatMap((e)=>[
+                    ...e.votes.keys(),
+                    ...e.reactions.keys(),
+                    ...e.photos.map((p)=>p.device)
+                ]),
+            ...w.offers.map((o)=>o.owner),
+            ...w.pings.map((g)=>g.from)
+        ]);
+        const pings = w.pings.filter((g)=>g.status !== "cancelled");
+        const going = (e)=>[
+                ...e.reactions.values()
+            ].filter((r)=>r.has("go")).length;
+        return {
+            totals: {
+                events: all.length,
+                events_live: all.filter(onToday).length,
+                offers: w.offers.length,
+                offers_open: w.offers.filter((o)=>o.status === "open" && o.expires > Date.now()).length,
+                pings: pings.length,
+                approved: w.pings.filter((g)=>g.status === "approved").length,
+                photos: all.reduce((n, e)=>n + e.photos.length, 0),
+                people: everyone.size
+            },
+            connections: w.pings.slice().sort((a, b)=>b.at - a.at).slice(0, 100).flatMap((g)=>{
+                const o = w.offers.find((x)=>x.id === g.offer);
+                return o ? [
+                    {
+                        id: g.id,
+                        what: o.what,
+                        kind: o.kind,
+                        state: o.state,
+                        area: o.area,
+                        poster: o.owner_name,
+                        requester: g.name,
+                        status: g.status,
+                        message: g.message,
+                        created_at: iso(g.at)
+                    }
+                ] : [];
+            }),
+            reported_events: all.filter((e)=>e.reports.size).map((e)=>({
+                    id: e.id,
+                    title: e.title,
+                    owner: e.owner_name,
+                    state: e.state,
+                    reports: e.reports.size,
+                    hidden: e.reports.size >= 3
+                })).sort((a, b)=>b.reports - a.reports),
+            reported_offers: w.offers.filter((o)=>o.reports.size).map((o)=>({
+                    id: o.id,
+                    title: o.what,
+                    owner: o.owner_name,
+                    state: o.state,
+                    reports: o.reports.size,
+                    hidden: o.reports.size >= 3
+                })).sort((a, b)=>b.reports - a.reports),
+            reported_photos: all.flatMap((e)=>e.photos.filter((p)=>p.reports.size).map((p)=>({
+                        id: p.id,
+                        url: `/api/photos/${p.id}`,
+                        title: e.title,
+                        reports: p.reports.size,
+                        hidden: p.reports.size >= 2
+                    }))).sort((a, b)=>b.reports - a.reports),
+            events: all.slice().sort((a, b)=>b.at - a.at).slice(0, 50).map((e)=>({
+                    id: e.id,
+                    title: e.title,
+                    owner: e.owner_name,
+                    state: e.state,
+                    area: e.area,
+                    starts: e.starts,
+                    ends: e.ends,
+                    going: going(e),
+                    photos: e.photos.length,
+                    reports: e.reports.size,
+                    created_at: iso(e.at)
+                })),
+            offers: w.offers.slice().sort((a, b)=>b.at - a.at).slice(0, 50).map((o)=>({
+                    id: o.id,
+                    kind: o.kind,
+                    what: o.what,
+                    owner: o.owner_name,
+                    state: o.state,
+                    area: o.area,
+                    status: o.status,
+                    expires_at: iso(o.expires),
+                    pings: w.pings.filter((g)=>g.offer === o.id && g.status !== "cancelled").length,
+                    reports: o.reports.size,
+                    created_at: iso(o.at)
+                })),
+            people: [
+                ...people.values()
+            ].sort((a, b)=>b.last - a.last).slice(0, 100).map((p)=>({
+                    name: p.name,
+                    posts: p.posts,
+                    requests: p.requests,
+                    last: iso(p.last)
+                }))
+        };
+    },
+    async adminRemove (kind, id) {
+        if (kind === "event") {
+            const e = events().find((x)=>x.id === id);
+            if (e) (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$memory$2d$food$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["notify"])(e.device, `${e.title} was removed by the Drop Update team.`, id, "event");
+            holder.dropUpdate = events().filter((x)=>x.id !== id);
+        } else if (kind === "photo") {
+            for (const e of events())e.photos = e.photos.filter((p)=>p.id !== id);
+        } else (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$memory$2d$food$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["adminRemoveOffer"])(id);
+    },
+    async adminClear (kind, id) {
+        if (kind === "event") find(id).reports.clear();
+        else if (kind === "photo") events().flatMap((e)=>e.photos).find((p)=>p.id === id)?.reports.clear();
+        else (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$memory$2d$food$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["clearOfferReports"])(id);
+    },
+    async eraseUser (user) {
+        holder.dropUpdate = events().filter((e)=>e.device !== user);
+        for (const e of events()){
+            e.votes.delete(user);
+            e.reactions.delete(user);
+            e.reports.delete(user);
+            e.photos = e.photos.filter((p)=>p.device !== user);
+            for (const p of e.photos)p.reports.delete(user);
+        }
+        (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$memory$2d$food$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["eraseFood"])(user);
+    },
+    async purge () {
+        holder.dropUpdate = events().filter((e)=>e.ends >= (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$date$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["addDays"])((0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$date$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["partyDay"])(), -30));
+        (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$memory$2d$food$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["purgeFood"])();
     }
 };
 }),"[project]/lib/store/supabase.ts [app-route] (ecmascript)",((__turbopack_context__) => {
@@ -753,19 +997,21 @@ function supabaseStore(url, secretKey) {
                         }))
                 }));
         },
-        add: async (event, device)=>void await rpc("add_update", {
+        add: async (event, who)=>void await rpc("add_update", {
                 p: event,
-                p_device: device
+                p_device: who.id,
+                p_name: who.name
             }),
         vote: async (id, device, kind)=>void await rpc("vote", {
                 p_id: id,
                 p_device: device,
                 p_kind: kind
             }),
-        react: async (id, device, kind)=>void await rpc("react", {
+        react: async (id, who, kind)=>void await rpc("react", {
                 p_id: id,
-                p_device: device,
-                p_kind: kind
+                p_device: who.id,
+                p_kind: kind,
+                p_name: who.name
             }),
         report: async (id, device)=>void await rpc("report", {
                 p_id: id,
@@ -775,7 +1021,7 @@ function supabaseStore(url, secretKey) {
                 p_id: id,
                 p_device: device
             })),
-        async addPhoto (id, device, bytes) {
+        async addPhoto (id, who, bytes) {
             const file = `${(0, __TURBOPACK__imported__module__$5b$externals$5d2f$node$3a$crypto__$5b$external$5d$__$28$node$3a$crypto$2c$__cjs$29$__["randomUUID"])()}.jpg`;
             const { error } = await bucket.upload(file, bytes, {
                 contentType: "image/jpeg"
@@ -784,8 +1030,9 @@ function supabaseStore(url, secretKey) {
             try {
                 await rpc("add_photo", {
                     p_id: id,
-                    p_device: device,
-                    p_file: file
+                    p_device: who.id,
+                    p_file: file,
+                    p_name: who.name
                 });
             } catch (e) {
                 await erase([
@@ -844,7 +1091,36 @@ function supabaseStore(url, secretKey) {
             }),
         markRead: async (user)=>void await rpc("mark_notices_read", {
                 p_user: user
-            })
+            }),
+        async overview () {
+            const o = await rpc("admin_overview", {});
+            return {
+                ...o,
+                reported_photos: o.reported_photos.map(({ file, ...p })=>({
+                        ...p,
+                        url: bucket.getPublicUrl(file).data.publicUrl
+                    }))
+            };
+        },
+        async adminRemove (kind, id) {
+            if (kind === "event") await erase(await rpc("admin_remove_update", {
+                p_id: id
+            }));
+            else if (kind === "photo") await erase(await rpc("admin_remove_photo", {
+                p_id: id
+            }));
+            else await rpc("admin_remove_offer", {
+                p_id: id
+            });
+        },
+        adminClear: async (kind, id)=>void await rpc("admin_clear_reports", {
+                p_kind: kind,
+                p_id: id
+            }),
+        eraseUser: async (user)=>erase(await rpc("erase_user", {
+                p_user: user
+            })),
+        purge: async ()=>erase(await rpc("purge_old", {}))
     };
 }
 }),"[project]/lib/validate.ts [app-route] (ecmascript)",((__turbopack_context__) => {
@@ -917,7 +1193,7 @@ function parseNewOffer(body) {
         return v;
     };
     const kind = text("kind", "kind", 4, 1);
-    if (kind !== "have" && kind !== "need") throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("Choose I get or I dey find.");
+    if (kind !== "have" && kind !== "need") throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("Choose what you want to do.");
     const state = text("state", "state", 30, 1);
     if (!__TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$constants$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["STATES"].includes(state)) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$route$5d$__$28$ecmascript$29$__["UserError"]("Choose a state.");
     const hours = Number(o.hours);

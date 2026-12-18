@@ -1,19 +1,22 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, keep, load, shrink } from "@/lib/client";
 import { addDays, dayMonth, partyDay, weekdayName, weekend } from "@/lib/date";
-import type { EventItem, Feed, NewEvent } from "@/lib/types";
+import type { EventItem, Feed, NewEvent, Notice, Offer } from "@/lib/types";
+import { useAuth } from "./Auth";
 import AuthSheets from "./AuthSheets";
 import Bell from "./Bell";
 import EventCard, { type CardActions } from "./EventCard";
 import EventForm from "./EventForm";
-import FoodNow from "./FoodNow";
+import FoodSection from "./FoodSection";
 import PhotoConfirm from "./PhotoConfirm";
 import PhotoViewer, { type Viewing } from "./PhotoViewer";
-import { useAuth } from "./Auth";
+import Sheet from "./Sheet";
 
-const WHEN = [["", "All dates"], ["today", "Today"], ["weekend", "This weekend"]] as const;
+type Kind = "" | "events" | "food";
+type When = "" | "today" | "weekend";
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export default function DropUpdate({ initialEvents, practice, initialToday }: {
@@ -21,23 +24,26 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
   practice: boolean;
   initialToday: string;
 }) {
+  const auth = useAuth();
   const [events, setEvents] = useState<EventItem[]>(initialEvents ?? []);
+  const [offers, setOffers] = useState<Offer[]>([]);
   const [failed, setFailed] = useState(initialEvents === null);
   const [today, setToday] = useState(initialToday);
   const [state, setState] = useState("");
-  const [when, setWhen] = useState<(typeof WHEN)[number][0]>("");
-  const [food, setFood] = useState(false);
+  const [kind, setKind] = useState<Kind>("");
+  const [when, setWhen] = useState<When>("");
+  const [freeFood, setFreeFood] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [posting, setPosting] = useState(false);
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [viewing, setViewing] = useState<Viewing | null>(null);
   const [message, setMessage] = useState("");
-  const [tab, setTab] = useState<"events" | "food">("events");
-  const [posting, setPosting] = useState(false);
   const [pulse, setPulse] = useState(0);
-  const auth = useAuth();
   const camera = useRef<HTMLInputElement>(null);
   const snapFor = useRef("");
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const meId = auth.me?.id;
 
   const toast = useCallback((text: string) => {
     setMessage(text);
@@ -45,31 +51,32 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
     timer.current = setTimeout(() => setMessage(""), 3000);
   }, []);
 
+  // Events and food load together, so the feed never shows one without the other.
   const refresh = useCallback(async () => {
-    try {
-      const feed = await api<Feed>("/api/events");
-      setEvents(feed.events);
-      setFailed(false);
-    } catch {
-      setFailed(true);
-    }
+    const [e, f] = await Promise.allSettled([api<Feed>("/api/events"), api<{ offers: Offer[] }>("/api/food")]);
+    if (e.status === "fulfilled") setEvents(e.value.events);
+    if (f.status === "fulfilled") setOffers(f.value.offers);
+    setFailed(e.status === "rejected" && f.status === "rejected");
     setToday(partyDay());
   }, []);
 
+  useEffect(() => setState(load("du-state", "")), []);
+
+  // Wait until we know who is looking, so a signed-in person never sees the hidden version.
+  // Reload on sign-in or sign-out, on new news, every 20 seconds, and when the tab comes back.
   useEffect(() => {
-    setState(load("du-state", ""));
-    setTab(load<string>("du-tab", "events") === "food" ? "food" : "events");
+    if (!auth.ready) return;
     void refresh();
     const visible = () => { if (!document.hidden) void refresh(); };
-    const poll = setInterval(visible, 30_000);
+    const poll = setInterval(visible, 20_000);
     document.addEventListener("visibilitychange", visible);
     return () => { clearInterval(poll); document.removeEventListener("visibilitychange", visible); };
-  }, [refresh]);
+  }, [refresh, auth.ready, meId, pulse]);
 
-  const switchTab = (next: "events" | "food") => { setTab(next); keep("du-tab", next); };
   const news = useCallback((text: string) => { toast(text); setPulse((n) => n + 1); }, [toast]);
+  const chooseState = (name: string) => { setState(name); keep("du-state", name); };
 
-  /** Sends one action, then reloads the list. */
+  /** Sends one action, then reloads the feed. */
   const act = async (work: () => Promise<unknown>, done?: string) => {
     try {
       await work();
@@ -80,12 +87,14 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
     }
   };
 
+  const unlock = auth.ready && !auth.me ? () => auth.openSheet("signin") : undefined;
   const actions: CardActions = {
-    vote: (e, kind) => void act(() => api(`/api/events/${e.id}`, "POST", { action: "vote", kind }), "Thanks for the gist"),
-    go: (e) => void act(() => api(`/api/events/${e.id}`, "POST", { action: "react", kind: "go" })),
+    unlock,
+    vote: (e, k) => auth.ensure() && void act(() => api(`/api/events/${e.id}`, "POST", { action: "vote", kind: k }), "Thanks"),
+    go: (e) => auth.ensure() && void act(() => api(`/api/events/${e.id}`, "POST", { action: "react", kind: "go" })),
     remove: (e) => void act(() => api(`/api/events/${e.id}`, "DELETE"), "Deleted"),
     report: (e) => void act(() => api(`/api/events/${e.id}`, "POST", { action: "report" }), "Reported"),
-    snap: (e) => { snapFor.current = e.id; camera.current?.click(); },
+    snap: (e) => { if (!auth.ensure()) return; snapFor.current = e.id; camera.current?.click(); },
     view: (e, start) => setViewing({ title: e.title, photos: e.photos, start }),
   };
 
@@ -96,7 +105,7 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
     try {
       setPhoto(await shrink(file));
     } catch {
-      toast("That file no open. Try another photo.");
+      toast("That file would not open. Try another photo.");
     }
   }
 
@@ -114,43 +123,54 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
     await refresh();
   }
 
+  // One Drop button. It asks what you are dropping, unless a filter already says.
+  function drop() {
+    if (!auth.ensure()) return;
+    if (kind === "events") setAdding(true);
+    else if (kind === "food") setPosting(true);
+    else setChoosing(true);
+  }
+
+  // Tapping news scrolls to the post it is about, whichever kind it is.
+  function openNotice(n: Notice) {
+    setKind(""); setWhen(""); setFreeFood(false); chooseState("");
+    setTimeout(() => {
+      const el = document.getElementById(`${n.kind === "event" ? "e" : "o"}-${n.offer_id}`);
+      if (!el) return toast("That one has finished.");
+      el.scrollIntoView({ block: "center", behavior: "smooth" });
+      el.classList.add("flash");
+      setTimeout(() => el.classList.remove("flash"), 2000);
+    }, 80);
+  }
+
   const [from, to] = when === "today" ? [today, today] : when === "weekend" ? weekend(today) : [today, "9999"];
   const dayOf = (e: EventItem) => (e.starts > today ? e.starts : today);
-  const shown = events
-    .filter((e) => (!state || e.state === state) && (!food || e.food === "food") && e.starts <= to && e.ends >= from)
+  const shownEvents = kind === "food" ? [] : events
+    .filter((e) => (!state || e.state === state) && (!freeFood || e.food === "food") && e.starts <= to && e.ends >= from)
     .sort((a, b) => dayOf(a).localeCompare(dayOf(b)));
-  const days = [...new Set(shown.map(dayOf))];
-  const nothingYet = !events.length;
+  // Food posts are always for right now, so they show whenever today is in the chosen dates.
+  const shownOffers = kind === "events" || from > today || to < today ? [] : offers
+    .filter((o) => (!state || o.state === state) && (!freeFood || o.kind === "have"))
+    .sort((a, b) => Number(b.mine) - Number(a.mine));
+  const days = [...new Set(shownEvents.map(dayOf))];
+  const nothingYet = !events.length && !offers.length;
 
-  // Numbers for the top block and the state chips come from what people have dropped.
-  const live = events.filter((e) => e.starts <= today && e.ends >= today && e.don <= e.dey).length;
-  const withFood = events.filter((e) => e.food === "food").length;
+  // Numbers for the top block and the chips come from what people have dropped.
   const perState = new Map<string, number>();
-  for (const e of events) perState.set(e.state, (perState.get(e.state) ?? 0) + 1);
+  for (const x of [...events, ...offers]) perState.set(x.state, (perState.get(x.state) ?? 0) + 1);
   if (state && !perState.has(state)) perState.set(state, 0);
   const stateChips = [...perState].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const kinds: [Kind, string, number][] = [["", "All", events.length + offers.length], ["events", "Events", events.length], ["food", "Food now", offers.length]];
 
   return (
     <>
       <div className="topbar">
         <div className="page">
           <h1 className="brand">Drop Update</h1>
-          <button type="button" className="cta" onClick={() => (tab === "food" ? auth.ensure() && setPosting(true) : setAdding(true))}>
-            {tab === "food" ? "Post food" : "Drop update"}
-          </button>
-        </div>
-      </div>
-      <div className="page">
-
-        <div className="subbar">
-          <div className="seg tabs" role="tablist" aria-label="Section">
-            <button type="button" role="tab" aria-selected={tab === "events"} onClick={() => switchTab("events")}>Events</button>
-            <button type="button" role="tab" aria-selected={tab === "food"} onClick={() => switchTab("food")}>Food now</button>
-          </div>
           <div className="account">
             {auth.ready && (auth.me ? (
               <>
-                {auth.me.name && <Bell onNew={news} onOpenFood={() => switchTab("food")} />}
+                {auth.me.name && <Bell onNew={news} onOpen={openNotice} />}
                 <button type="button" className="round avatar" aria-label="Your account" onClick={() => auth.openSheet(auth.me?.name ? "account" : "name")}>
                   {(auth.me.name ?? "?").slice(0, 1).toUpperCase()}
                 </button>
@@ -158,75 +178,101 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
             ) : (
               <button type="button" className="link" onClick={() => auth.openSheet("signin")}>Sign in</button>
             ))}
+            <button type="button" className="cta" onClick={drop}>Drop</button>
           </div>
         </div>
-        {practice && <p className="notice">Practice mode. Posts disappear when the server restarts.</p>}
-        {tab === "food" ? (
-          <FoodNow state={state} onState={setState} toast={toast} posting={posting} onPosted={() => setPosting(false)} pulse={pulse} />
-        ) : (
-          <>
-          <header className="hero">
-            <h2>Where the update dey?</h2>
-            <p>{nothingYet ? "Nothing dropped yet. Be the first to share a party, festival or food spot near you." : "Parties, festivals and food across Nigeria, dropped by people on the ground."}</p>
-            {!nothingYet && (
-              <div className="stats">
-                <button type="button" className="stat" aria-pressed={when === "today"} onClick={() => setWhen(when === "today" ? "" : "today")}>
-                  <b>{live}</b><span>on today</span>
-                </button>
-                <button type="button" className="stat" aria-pressed={food} onClick={() => setFood(!food)}>
-                  <b>{withFood}</b><span>with food</span>
-                </button>
-                <div className="stat">
-                  <b>{perState.size}</b><span>{perState.size === 1 ? "state" : "states"}</span>
-                </div>
-              </div>
-            )}
-          </header>
-          <div className="filters">
-            <div className="chips" role="group" aria-label="Date">
-              {WHEN.map(([key, label]) => (
-                <button type="button" className="chip" key={key} aria-pressed={when === key} onClick={() => setWhen(key)}>{label}</button>
-              ))}
-              <button type="button" className="chip" aria-pressed={food} onClick={() => setFood(!food)}>Food</button>
-            </div>
-            {!nothingYet && (
-              <div className="chips" role="group" aria-label="State">
-                <button type="button" className="chip" aria-pressed={state === ""} onClick={() => { setState(""); keep("du-state", ""); }}>All Nigeria</button>
-                {stateChips.map(([name, count]) => (
-                  <button type="button" className="chip" key={name} aria-pressed={state === name} onClick={() => { setState(name); keep("du-state", name); }}>
-                    {name}<i>{count}</i>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+      </div>
 
-          <main className="list" aria-live="polite">
-            {days.map((d) => (
-              <section key={d}>
-                <div className="day">
-                  <h2>{d === today ? "Today" : d === addDays(today, 1) ? "Tomorrow" : weekdayName(d)}</h2>
-                  <span>{d === today || d === addDays(today, 1) ? dayMonth(d) : `${dayMonth(d)} · ${plural(shown.filter((e) => dayOf(e) === d).length, "event", "events")}`}</span>
-                </div>
-                {shown.filter((e) => dayOf(e) === d).map((e) => <EventCard key={e.id} event={e} today={today} index={shown.indexOf(e)} actions={actions} />)}
-              </section>
-            ))}
-            {!shown.length && (
-              <div className="empty">
-                <h2>{failed && nothingYet ? "Updates no load" : nothingYet ? "Nothing yet" : "Nothing matches"}</h2>
-                <p>{failed && nothingYet ? "Check your network and try again." : nothingYet ? "Know where something dey happen? Drop it." : "Try another state or date."}</p>
-              </div>
-            )}
-          </main>
-          </>
+      <div className="page layout">
+        <aside className="side">
+        {practice && <p className="notice">Practice mode. Posts disappear when the server restarts.</p>}
+        <header className="hero">
+          <h2>Where the update dey?</h2>
+          <p>{nothingYet ? "Nothing dropped yet. Be the first to share a party, a festival or free food near you." : "Parties, festivals and free food across Nigeria, dropped by people on the ground."}</p>
+        </header>
+
+        {unlock && (
+          <div className="unlock">
+            <p>Sign in to see exact locations, notes and photos, ask for food, and drop your own.</p>
+            <button type="button" className="solid" onClick={unlock}>Sign in</button>
+          </div>
         )}
 
+        {!nothingYet && (
+          <div className="filters">
+            <div className="chips" role="group" aria-label="What to show">
+              {kinds.map(([key, label, count]) => (
+                <button type="button" className="chip" key={key} aria-pressed={kind === key} onClick={() => setKind(key)}>{label}<i>{count}</i></button>
+              ))}
+              <i className="sep" aria-hidden="true" />
+              <button type="button" className="chip" aria-pressed={when === "today"} onClick={() => setWhen(when === "today" ? "" : "today")}>Today</button>
+              <button type="button" className="chip" aria-pressed={when === "weekend"} onClick={() => setWhen(when === "weekend" ? "" : "weekend")}>This weekend</button>
+              <button type="button" className="chip" aria-pressed={freeFood} onClick={() => setFreeFood(!freeFood)}>Free food</button>
+            </div>
+            <div className="chips" role="group" aria-label="State">
+              <button type="button" className="chip" aria-pressed={state === ""} onClick={() => chooseState("")}>All Nigeria</button>
+              {stateChips.map(([name, count]) => (
+                <button type="button" className="chip" key={name} aria-pressed={state === name} onClick={() => chooseState(name)}>
+                  {name}<i>{count}</i>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        </aside>
+
+        <main className="list" aria-live="polite">
+          <FoodSection
+            offers={shownOffers}
+            refresh={refresh}
+            toast={toast}
+            posting={posting}
+            onPosted={() => setPosting(false)}
+            defaultState={state}
+            unlock={unlock}
+          />
+          {days.map((d) => (
+            <section key={d}>
+              <div className="day">
+                <h2>{d === today ? "Today" : d === addDays(today, 1) ? "Tomorrow" : weekdayName(d)}</h2>
+                <span>{d === today || d === addDays(today, 1) ? dayMonth(d) : `${dayMonth(d)} · ${plural(shownEvents.filter((e) => dayOf(e) === d).length, "event", "events")}`}</span>
+              </div>
+              {shownEvents.filter((e) => dayOf(e) === d).map((e) => <EventCard key={e.id} event={e} today={today} index={shownEvents.indexOf(e)} actions={actions} />)}
+            </section>
+          ))}
+          {!shownEvents.length && !shownOffers.length && (
+            <div className="empty">
+              <h2>{failed && nothingYet ? "Updates did not load" : nothingYet ? "Nothing yet" : "Nothing matches"}</h2>
+              <p>{failed && nothingYet ? "Check your network and try again." : nothingYet ? "Know where something is happening? Drop it." : "Try another state or date."}</p>
+            </div>
+          )}
+        </main>
+      </div>
+
+      <div className="page">
         <footer>
-          Built by <a href="https://natedanbury.com">Danbury</a>
+          <span>Built by <a href="https://natedanbury.com">Danbury</a></span>
+          <nav aria-label="Legal"><Link href="/privacy">Privacy</Link><Link href="/cookies">Cookies</Link></nav>
         </footer>
       </div>
 
       <input ref={camera} type="file" accept="image/*" hidden onChange={(e) => void chooseFile(e.target)} />
+      <Sheet open={choosing} onClose={() => setChoosing(false)} aria-label="What to drop">
+        {choosing && (
+          <div className="sheet">
+            <h2>What do you want to drop?</h2>
+            <div className="choices">
+              <button type="button" className="choice" onClick={() => { setChoosing(false); setAdding(true); }}>
+                <b>An event</b><span>Party, festival, carol, owambe. Anything happening.</span>
+              </button>
+              <button type="button" className="choice" onClick={() => { setChoosing(false); setPosting(true); }}>
+                <b>Free food</b><span>Share food you have, or ask for some.</span>
+              </button>
+            </div>
+            <button type="button" className="plain" onClick={() => setChoosing(false)}>Cancel</button>
+          </div>
+        )}
+      </Sheet>
       <EventForm open={adding} defaultState={state} onClose={() => setAdding(false)} onSubmit={postEvent} />
       <PhotoConfirm photo={photo} onClose={() => setPhoto(null)} onPost={postPhoto} />
       <PhotoViewer
