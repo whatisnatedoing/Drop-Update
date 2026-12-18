@@ -1,4 +1,4 @@
-import type { AdminKind, EventItem, NewEvent, NewOffer, Notices, Offer, Overview, Person, ReactionKind, VoteKind } from "../types";
+import type { AdminChatMessage, AdminKind, Chat, EventItem, NewEvent, NewOffer, Notices, Offer, Overview, Person, ReactionKind, VoteKind } from "../types";
 
 export interface Store {
   /** Everything here is keyed by account id now. The columns are still called "device". */
@@ -24,10 +24,16 @@ export interface Store {
   notices(user: string): Promise<Notices>;
   markRead(user: string): Promise<void>;
 
+  // Chat. Only the poster and the approved person can read or write.
+  chat(user: string, pingId: string): Promise<Chat>;
+  sendChat(who: Person, pingId: string, body: string): Promise<void>;
+  reportChat(user: string, pingId: string): Promise<void>;
+
   // Admin and housekeeping
   overview(): Promise<Overview>;
   adminRemove(kind: AdminKind, id: string): Promise<void>;
   adminClear(kind: AdminKind, id: string): Promise<void>;
+  adminChat(pingId: string): Promise<AdminChatMessage[]>;
   /** Deletes everything this account made or did. */
   eraseUser(user: string): Promise<void>;
   /** Old events, food posts and notifications. Safe to call often. */

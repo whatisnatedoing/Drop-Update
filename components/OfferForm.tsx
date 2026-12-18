@@ -16,7 +16,7 @@ export default function OfferForm({ open, defaultState, onClose, onSubmit }: {
   onSubmit: (offer: NewOffer) => Promise<void>;
 }) {
   return (
-    <Sheet open={open} onClose={onClose} aria-label="Post food">
+    <Sheet open={open} onClose={onClose} aria-label="Drop food">
       {open && <Fields defaultState={defaultState} onClose={onClose} onSubmit={onSubmit} />}
     </Sheet>
   );
@@ -46,7 +46,7 @@ function Fields({ defaultState, onClose, onSubmit }: Omit<Parameters<typeof Offe
 
   return (
     <form className="sheet" onSubmit={submit}>
-      <h2>Post food</h2>
+      <h2>Drop food</h2>
       <Choices legend="What do you want to do?" name="kind" options={KINDS} value={kind} onChange={(v) => setKind(v as OfferKind)} />
       <label>{kind === "have" ? "What you have" : "What you need"}
         <input name="what" required minLength={2} maxLength={60} placeholder={kind === "have" ? "Jollof rice, 10 plates" : "Kunu, suya, anything"} />
@@ -71,7 +71,7 @@ function Fields({ defaultState, onClose, onSubmit }: Omit<Parameters<typeof Offe
       <p className="note small">Meet in a public place if you can. Nobody sees your exact spot until you approve them.</p>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
-        <button className="solid" disabled={busy}>{busy ? "Posting…" : "Post food"}</button>
+        <button className="solid" disabled={busy}>{busy ? "Dropping…" : "Drop food"}</button>
         <button type="button" className="plain" onClick={onClose}>Cancel</button>
       </div>
     </form>

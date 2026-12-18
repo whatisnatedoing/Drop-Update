@@ -88,7 +88,8 @@ export interface Notice {
   text: string;
   /** The food post or event this is about. */
   offer_id: string | null;
-  kind: "offer" | "event";
+  /** "chat" notices carry a request (ping) id in offer_id. */
+  kind: "offer" | "event" | "chat";
   read: boolean;
   created_at: string;
 }
@@ -117,8 +118,9 @@ export interface Overview {
   };
   connections: {
     id: string; what: string; kind: OfferKind; state: string; area: string;
-    poster: string; requester: string; status: PingStatus; message: string; created_at: string;
+    poster: string; requester: string; status: PingStatus; message: string; messages: number; created_at: string;
   }[];
+  reported_chats: { id: string; what: string; poster: string; requester: string; messages: number }[];
   reported_events: { id: string; title: string; owner: string; state: string; reports: number; hidden: boolean }[];
   reported_offers: { id: string; title: string; owner: string; state: string; reports: number; hidden: boolean }[];
   reported_photos: { id: string; url: string; title: string; reports: number; hidden: boolean }[];
@@ -133,4 +135,9 @@ export interface Overview {
   people: { name: string; posts: number; requests: number; last: string }[];
 }
 
-export type AdminKind = "event" | "offer" | "photo";
+export type AdminKind = "event" | "offer" | "photo" | "chat";
+
+// Chat between the poster of a food post and the one person they approved
+export interface ChatMessage { id: string; mine: boolean; name: string; body: string; created_at: string }
+export interface Chat { what: string; other: string; open: boolean; reported: boolean; messages: ChatMessage[] }
+export interface AdminChatMessage { id: string; name: string; body: string; created_at: string }

@@ -2,27 +2,28 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { UserError } from "../errors";
-import type { NewOffer, Notice, Notices, Offer, Person, PingStatus } from "../types";
+import type { AdminChatMessage, Chat, NewOffer, Notice, Notices, Offer, Person, PingStatus } from "../types";
 import type { Store } from "./types";
 
-interface Ping { id: string; offer: string; from: string; name: string; message: string; place: string; status: PingStatus; at: number }
+interface Ping { id: string; offer: string; from: string; name: string; message: string; place: string; status: PingStatus; at: number; chatReported?: boolean }
+interface Msg { id: string; ping: string; from: string; name: string; body: string; at: number }
 export interface FoodRow extends Omit<NewOffer, "hours"> {
   id: string; owner: string; owner_name: string; status: "open" | "closed"; at: number; expires: number; reports: Set<string>;
 }
 interface Note extends Notice { user: string }
-export interface World { offers: FoodRow[]; pings: Ping[]; notes: Note[]; users: Map<string, Person> }
+export interface World { offers: FoodRow[]; pings: Ping[]; notes: Note[]; users: Map<string, Person>; msgs: Msg[] }
 
 const holder = globalThis as unknown as { dropFood?: World };
-export const foodWorld = (): World => (holder.dropFood ??= { offers: [], pings: [], notes: [], users: new Map() });
+export const foodWorld = (): World => (holder.dropFood ??= { offers: [], pings: [], notes: [], users: new Map(), msgs: [] });
 
 export const practiceUsers = () => foodWorld().users;
 
 const HOUR = 3600e3;
 const live = (o: FoodRow) => o.status === "open" && o.expires > Date.now();
-export const notify = (user: string, text: string, ref: string, kind: "offer" | "event" = "offer") =>
+export const notify = (user: string, text: string, ref: string, kind: "offer" | "event" | "chat" = "offer") =>
   foodWorld().notes.push({ id: randomUUID(), user, text, offer_id: ref, kind, read: false, created_at: new Date().toISOString() });
 /** Same news twice inside the window is sent once. */
-export const notifyOnce = (user: string, text: string, ref: string, kind: "offer" | "event", windowMs: number) => {
+export const notifyOnce = (user: string, text: string, ref: string, kind: "offer" | "event" | "chat", windowMs: number) => {
   const since = Date.now() - windowMs;
   if (!foodWorld().notes.some((n) => n.user === user && n.text === text && n.offer_id === ref && Date.parse(n.created_at) > since)) notify(user, text, ref, kind);
 };
@@ -39,7 +40,9 @@ export function adminRemoveOffer(id: string) {
   if (!o) return;
   notify(o.owner, `${o.what} was removed by the Drop Update team.`, id);
   w.offers = w.offers.filter((x) => x.id !== id);
+  const gone = new Set(w.pings.filter((x) => x.offer === id).map((x) => x.id));
   w.pings = w.pings.filter((x) => x.offer !== id);
+  w.msgs = w.msgs.filter((m) => !gone.has(m.ping));
 }
 export const clearOfferReports = (id: string) => foodWorld().offers.find((x) => x.id === id)?.reports.clear();
 
@@ -49,6 +52,7 @@ export function eraseFood(user: string) {
   const mine = new Set(w.offers.filter((o) => o.owner === user).map((o) => o.id));
   w.offers = w.offers.filter((o) => o.owner !== user);
   w.pings = w.pings.filter((g) => g.from !== user && !mine.has(g.offer));
+  w.msgs = w.msgs.filter((m) => m.from !== user && w.pings.some((g) => g.id === m.ping));
   w.notes = w.notes.filter((n) => n.user !== user);
   for (const o of w.offers) o.reports.delete(user);
   w.users.delete(user);
@@ -60,10 +64,53 @@ export function purgeFood() {
   w.offers = w.offers.filter((o) => o.expires > Date.now() - 24 * HOUR);
   const ids = new Set(w.offers.map((o) => o.id));
   w.pings = w.pings.filter((g) => ids.has(g.offer));
+  w.msgs = w.msgs.filter((m) => w.pings.some((g) => g.id === m.ping));
   w.notes = w.notes.filter((n) => Date.parse(n.created_at) > Date.now() - 14 * 24 * HOUR);
 }
 
-export const memoryFood: Pick<Store, "food" | "addOffer" | "ping" | "answer" | "cancelPing" | "closeOffer" | "removeOffer" | "reportOffer" | "notices" | "markRead"> = {
+/** The chat a person may use: they must be the poster or the requester, and the request approved. */
+function chatOf(user: string, pingId: string) {
+  const w = foodWorld();
+  const g = w.pings.find((x) => x.id === pingId);
+  if (!g) throw new UserError("That chat is gone.");
+  const o = w.offers.find((x) => x.id === g.offer);
+  if (!o) throw new UserError("That chat is gone.");
+  if (![o.owner, g.from].includes(user) || g.status !== "approved") throw new UserError("That chat is not open to you.");
+  return { w, g, o };
+}
+
+export const chatAdmin = {
+  reported: () => foodWorld().pings.filter((g) => g.chatReported).map((g) => ({ g, o: foodWorld().offers.find((x) => x.id === g.offer)! })).filter((x) => x.o),
+  count: (pingId: string) => foodWorld().msgs.filter((m) => m.ping === pingId).length,
+  clear: (pingId: string) => { const g = foodWorld().pings.find((x) => x.id === pingId); if (g) g.chatReported = false; },
+  read: (pingId: string): AdminChatMessage[] => foodWorld().msgs.filter((m) => m.ping === pingId).map((m) => ({ id: m.id, name: m.name, body: m.body, created_at: new Date(m.at).toISOString() })),
+};
+
+export const memoryFood: Pick<Store, "food" | "addOffer" | "ping" | "answer" | "cancelPing" | "closeOffer" | "removeOffer" | "reportOffer" | "notices" | "markRead" | "chat" | "sendChat" | "reportChat"> = {
+  async chat(user, pingId): Promise<Chat> {
+    const { w, g, o } = chatOf(user, pingId);
+    return {
+      what: o.what, other: user === o.owner ? g.name : o.owner_name, reported: !!g.chatReported, open: o.expires > Date.now() - 2 * HOUR,
+      messages: w.msgs.filter((m) => m.ping === pingId).slice(-200).map((m) => ({ id: m.id, mine: m.from === user, name: m.name, body: m.body, created_at: new Date(m.at).toISOString() })),
+    };
+  },
+  async sendChat(who, pingId, raw) {
+    const { w, g, o } = chatOf(who.id, pingId);
+    if (o.expires <= Date.now() - 2 * HOUR) throw new UserError("This chat has closed.");
+    const body = raw.trim();
+    if (body.length < 1 || body.length > 500) throw new UserError("Write a message of up to 500 letters.");
+    if (w.msgs.filter((m) => m.from === who.id && m.at > Date.now() - 60e3).length >= 20) throw new UserError("Slow down a little.");
+    if (w.msgs.filter((m) => m.ping === pingId).length >= 300) throw new UserError("This chat is full.");
+    w.msgs.push({ id: randomUUID(), ping: pingId, from: who.id, name: who.name, body, at: Date.now() });
+    const other = who.id === o.owner ? g.from : o.owner;
+    const text = `${who.name}: ${body.slice(0, 80)}`;
+    const live = w.notes.find((n) => n.user === other && n.kind === "chat" && n.offer_id === pingId && !n.read);
+    if (live) Object.assign(live, { text, created_at: new Date().toISOString() });
+    else notify(other, text, pingId, "chat");
+  },
+  async reportChat(user, pingId) {
+    chatOf(user, pingId).g.chatReported = true;
+  },
   async food(user) {
     const w = foodWorld();
     return w.offers

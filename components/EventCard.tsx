@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ENTRY, FOOD } from "@/lib/constants";
-import { clock, dayMonth, weekdayName } from "@/lib/date";
+import { ENTRY, FOOD, TYPE_KEY } from "@/lib/constants";
+import { clock, dayMonth, dayNumber, monthShort, weekdayName } from "@/lib/date";
 import type { EventItem, VoteKind } from "@/lib/types";
 import Icon from "./Icon";
 
@@ -30,12 +30,25 @@ export default function EventCard({ event: e, today, index, actions }: {
   const onNow = e.starts <= today && e.ends >= today;
   const over = onNow && e.don > e.dey;
   const going = e.my_r.includes("go");
-  const kind = [e.type, e.ends !== e.starts ? `till ${dayMonth(e.ends)}` : ""].filter(Boolean).join(" · ");
+  const sub = [clock(e.start_time), e.ends !== e.starts ? `till ${dayMonth(e.ends)}` : ""].filter(Boolean).join(" · ");
   const share = [e.title, [e.place, e.area, e.state].filter(Boolean).join(", "), `${weekdayName(e.starts)}, ${dayMonth(e.starts)} ${clock(e.start_time)}`.trim(), mapUrl(e)].join("\n");
   const shown = e.photos.slice(0, 3);
 
   return (
-    <article className="event" id={`e-${e.id}`}>
+    <article className="event" id={`e-${e.id}`} data-t={TYPE_KEY[e.type] ?? "other"}>
+      <div className="band">
+        <div className="date">
+          <b>{dayNumber(e.starts)}</b>
+          <span>{monthShort(e.starts)}</span>
+        </div>
+        <div className="what">
+          <b>{e.type || "Event"}</b>
+          {sub && <span>{sub}</span>}
+        </div>
+        {onNow && <span className={`live${over ? " over" : ""}`}>{over ? "Finished" : "On today"}</span>}
+      </div>
+
+      <div className="ticket">
       {shown.length > 0 && (
         <div className={`mosaic n${shown.length}`}>
           {shown.map((p, i) => (
@@ -48,14 +61,10 @@ export default function EventCard({ event: e, today, index, actions }: {
         </div>
       )}
 
-      <div className="top">
-        {e.start_time && <span className="time">{clock(e.start_time)}</span>}
-        <span>{kind}</span>
-        {onNow && <span className={`live${over ? " over" : ""}`}>{over ? "Finished" : "On today"}</span>}
-      </div>
       <h3>{e.title}</h3>
       <p className="where"><Icon name="pin" size={18} /><span>{[e.place, e.area, e.state].filter(Boolean).join(", ")}</span></p>
       <div className="tags">
+        <span className="tag">{weekdayName(e.starts)}</span>
         <span className={`tag${e.food === "food" ? " food" : ""}`}>{FOOD[e.food]}</span>
         <span className="tag">{ENTRY[e.entry]}</span>
       </div>
@@ -97,6 +106,7 @@ export default function EventCard({ event: e, today, index, actions }: {
         </div>
         </>
       )}
+      </div>
     </article>
   );
 }

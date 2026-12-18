@@ -78,6 +78,21 @@ Without the URL and secret key a deployed site cannot keep posts.
 | `lib/validate.ts` | Server-side checks on every new post |
 | `supabase/setup.sql` | Tables, rules and limits |
 
+## Chat
+
+When someone approves a request for food, a text chat opens between those two people only.
+It has quick replies ("I am here", "On my way", "Where exactly?"), no photos and no location
+sharing. It closes two hours after the food post ends and is deleted with the post. Either
+person can report it. The admin sees the message count on each connection and can read a
+chat only when it has been reported (Reports > Chats).
+
+After updating from an older version, run `supabase/setup.sql` again. It adds the messages
+table, a column on requests and the chat functions.
+
+## The look
+
+The styles are in `app/globals.css`. Each kind of event has its own colour (`data-t` values near the top of that file, keys in `TYPE_KEY` in `lib/constants.ts`). Change a colour there and the cards, filter stickers and buttons follow.
+
 ## The admin screen
 
 Go to `/admin`. It is not linked from anywhere and search engines are told to skip it.
@@ -87,7 +102,7 @@ It has no password of its own. It opens only when you are signed in with an emai
 1. Set `ADMIN_EMAILS=you@example.com` and restart or redeploy.
 2. Sign in on the main site with that email, then visit `/admin`.
 
-It shows totals, who asked whom for what, reported posts and photos (delete, or clear the
+It shows totals, who asked whom for what, reported posts, photos and chats (delete, or clear the
 reports), the latest posts, and people by display name. It never shows pickup spots or
 emails. Deleting a post tells the person who posted it.
 

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/client";
 import { ago, dayMonth } from "@/lib/date";
-import type { AdminKind, Overview } from "@/lib/types";
+import type { AdminChatMessage, AdminKind, Overview } from "@/lib/types";
 import { useAuth } from "./Auth";
 
 type Tab = "overview" | "connections" | "reports" | "posts" | "people";
@@ -21,6 +21,7 @@ export default function AdminApp() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [updated, setUpdated] = useState(0);
+  const [reading, setReading] = useState<{ id: string; messages: AdminChatMessage[] } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -55,6 +56,17 @@ export default function AdminApp() {
     setBusy(false);
   }
 
+  async function read(id: string) {
+    if (reading?.id === id) { setReading(null); return; }
+    setError("");
+    try {
+      const r = await api<{ messages: AdminChatMessage[] }>(`/api/admin?chat=${encodeURIComponent(id)}`);
+      setReading({ id, messages: r.messages });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
   if (denied) {
     return (
       <main className="nf">
@@ -65,7 +77,7 @@ export default function AdminApp() {
   }
   if (!data) return null;
 
-  const reports = data.reported_events.length + data.reported_offers.length + data.reported_photos.length;
+  const reports = data.reported_events.length + data.reported_offers.length + data.reported_photos.length + data.reported_chats.length;
   const tabs: [Tab, string, number?][] = [
     ["overview", "Overview"],
     ["connections", "Connections", data.connections.length],
@@ -117,7 +129,7 @@ export default function AdminApp() {
               ))}
             </div>
             <h2 className="section">Latest connections</h2>
-            <Connections items={data.connections.slice(0, 8)} />
+            <Connections items={data.connections.slice(0, 8)} onRead={read} reading={reading} />
             {reports > 0 && <p className="alert-line">{reports} {reports === 1 ? "item has" : "items have"} been reported. Open the Reports tab.</p>}
           </>
         )}
@@ -125,7 +137,7 @@ export default function AdminApp() {
         {tab === "connections" && (
           <>
             <p className="note">Who asked whom for what. Pickup spots and emails are never shown here.</p>
-            <Connections items={data.connections} />
+            <Connections items={data.connections} onRead={read} reading={reading} />
           </>
         )}
 
@@ -146,6 +158,20 @@ export default function AdminApp() {
                 <div className="main"><b>{r.title}</b><span>{r.owner} · {r.state}</span></div>
                 <span className={`flag ${r.hidden ? "hot" : ""}`}>{r.reports} {r.reports === 1 ? "report" : "reports"}{r.hidden ? " · hidden" : ""}</span>
                 <div className="acts">{button("clear", "offer", r.id, "Clear reports")}{button("remove", "offer", r.id, "Delete")}</div>
+              </div>
+            ))}
+            {data.reported_chats.length > 0 && <h2 className="section">Chats</h2>}
+            {data.reported_chats.map((r) => (
+              <div key={r.id}>
+                <div className="arow">
+                  <div className="main"><b>{r.what}</b><span>{r.requester} and {r.poster} · {r.messages} {r.messages === 1 ? "message" : "messages"}</span></div>
+                  <span className="flag hot">Reported</span>
+                  <div className="acts">
+                    <button type="button" className="mini" onClick={() => void read(r.id)}>{reading?.id === r.id ? "Hide chat" : "Open chat"}</button>
+                    {button("clear", "chat", r.id, "Clear report")}
+                  </div>
+                </div>
+                {reading?.id === r.id && <Transcript messages={reading.messages} />}
               </div>
             ))}
             {data.reported_photos.length > 0 && <h2 className="section">Photos</h2>}
@@ -202,19 +228,33 @@ export default function AdminApp() {
   );
 }
 
-function Connections({ items }: { items: Overview["connections"] }) {
+function Transcript({ messages }: { messages: AdminChatMessage[] }) {
+  return (
+    <ul className="transcript">
+      {messages.length === 0 && <li className="note">No messages.</li>}
+      {messages.map((m) => (
+        <li key={m.id}><b>{m.name}</b> <span>{ago(m.created_at)}</span><p>{m.body}</p></li>
+      ))}
+    </ul>
+  );
+}
+
+function Connections({ items, onRead, reading }: { items: Overview["connections"]; onRead: (id: string) => void; reading: { id: string; messages: AdminChatMessage[] } | null }) {
   if (!items.length) return <p className="note">No requests yet. When someone asks for food, it shows here.</p>;
   return (
     <>
       {items.map((c) => (
-        <div className="arow conn" key={c.id}>
+        <div key={c.id}>
+        <div className="arow conn">
           <div className="main">
             <b>{c.requester} <i aria-label="asked">→</i> {c.poster}</b>
             <span>{c.what} · {c.kind === "have" ? "food offered" : "food wanted"} · {c.area ? `${c.area}, ` : ""}{c.state}</span>
             {c.message && <q>{c.message}</q>}
           </div>
           <span className={`flag ${c.status}`}>{STATUS[c.status] ?? c.status}</span>
-          <span className="meta">{ago(c.created_at)}</span>
+          <span className="meta">{ago(c.created_at)}{c.messages > 0 && <> · <button type="button" className="link small" onClick={() => onRead(c.id)}>{reading?.id === c.id ? "Hide" : `${c.messages} ${c.messages === 1 ? "message" : "messages"}`}</button></>}</span>
+        </div>
+        {reading?.id === c.id && <Transcript messages={reading.messages} />}
         </div>
       ))}
     </>

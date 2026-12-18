@@ -3,6 +3,5 @@
   "/api/food/route": "app/api/food/route.js",
   "/api/me/route": "app/api/me/route.js",
   "/api/notifications/route": "app/api/notifications/route.js",
-  "/cookies/page": "app/cookies/page.js",
   "/page": "app/page.js"
 }

@@ -21,6 +21,8 @@ export function weekend(today: string): [string, string] {
 }
 
 export const weekdayName = (d: string) => DAYS[new Date(d).getUTCDay()];
+export const dayNumber = (d: string) => String(new Date(d).getUTCDate());
+export const monthShort = (d: string) => MONTHS[new Date(d).getUTCMonth()].slice(0, 3);
 export const dayMonth = (d: string) => `${new Date(d).getUTCDate()} ${MONTHS[new Date(d).getUTCMonth()]}`;
 
 export function clock(t: string) {

@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, keep, load, shrink } from "@/lib/client";
+import { TYPES, TYPE_KEY } from "@/lib/constants";
 import { addDays, dayMonth, partyDay, weekdayName, weekend } from "@/lib/date";
 import type { EventItem, Feed, NewEvent, Notice, Offer } from "@/lib/types";
 import { useAuth } from "./Auth";
 import AuthSheets from "./AuthSheets";
+import ChatSheet from "./ChatSheet";
 import Bell from "./Bell";
 import EventCard, { type CardActions } from "./EventCard";
 import EventForm from "./EventForm";
@@ -27,11 +29,13 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
   const auth = useAuth();
   const [events, setEvents] = useState<EventItem[]>(initialEvents ?? []);
   const [offers, setOffers] = useState<Offer[]>([]);
+  const [chat, setChat] = useState<string | null>(null);
   const [failed, setFailed] = useState(initialEvents === null);
   const [today, setToday] = useState(initialToday);
   const [state, setState] = useState("");
   const [kind, setKind] = useState<Kind>("");
   const [when, setWhen] = useState<When>("");
+  const [type, setType] = useState("");
   const [freeFood, setFreeFood] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -133,6 +137,7 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
 
   // Tapping news scrolls to the post it is about, whichever kind it is.
   function openNotice(n: Notice) {
+    if (n.kind === "chat") return setChat(n.offer_id);
     setKind(""); setWhen(""); setFreeFood(false); chooseState("");
     setTimeout(() => {
       const el = document.getElementById(`${n.kind === "event" ? "e" : "o"}-${n.offer_id}`);
@@ -146,10 +151,10 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
   const [from, to] = when === "today" ? [today, today] : when === "weekend" ? weekend(today) : [today, "9999"];
   const dayOf = (e: EventItem) => (e.starts > today ? e.starts : today);
   const shownEvents = kind === "food" ? [] : events
-    .filter((e) => (!state || e.state === state) && (!freeFood || e.food === "food") && e.starts <= to && e.ends >= from)
+    .filter((e) => (!state || e.state === state) && (!freeFood || e.food === "food") && (!type || e.type === type) && e.starts <= to && e.ends >= from)
     .sort((a, b) => dayOf(a).localeCompare(dayOf(b)));
   // Food posts are always for right now, so they show whenever today is in the chosen dates.
-  const shownOffers = kind === "events" || from > today || to < today ? [] : offers
+  const shownOffers = kind === "events" || type || from > today || to < today ? [] : offers
     .filter((o) => (!state || o.state === state) && (!freeFood || o.kind === "have"))
     .sort((a, b) => Number(b.mine) - Number(a.mine));
   const days = [...new Set(shownEvents.map(dayOf))];
@@ -160,6 +165,10 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
   for (const x of [...events, ...offers]) perState.set(x.state, (perState.get(x.state) ?? 0) + 1);
   if (state && !perState.has(state)) perState.set(state, 0);
   const stateChips = [...perState].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const onToday = events.filter((e) => e.starts <= today && e.ends >= today).length + offers.length;
+  const perType = new Map<string, number>();
+  for (const e of events) if (e.type) perType.set(e.type, (perType.get(e.type) ?? 0) + 1);
+  const typeList = TYPES.filter((t) => perType.has(t));
   const kinds: [Kind, string, number][] = [["", "All", events.length + offers.length], ["events", "Events", events.length], ["food", "Food now", offers.length]];
 
   return (
@@ -187,9 +196,20 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
         <aside className="side">
         {practice && <p className="notice">Practice mode. Posts disappear when the server restarts.</p>}
         <header className="hero">
+          {onToday > 0 && <span className="sticker-live">{onToday} on today</span>}
           <h2>Where the update dey?</h2>
           <p>{nothingYet ? "Nothing dropped yet. Be the first to share a party, a festival or free food near you." : "Parties, festivals and free food across Nigeria, dropped by people on the ground."}</p>
         </header>
+
+        {typeList.length > 1 && (
+          <div className="stickers" role="group" aria-label="Kind of event">
+            {typeList.map((t) => (
+              <button type="button" className="sticker" key={t} data-t={TYPE_KEY[t] ?? "other"} aria-pressed={type === t} onClick={() => setType(type === t ? "" : t)}>
+                {t}<i>{perType.get(t)}</i>
+              </button>
+            ))}
+          </div>
+        )}
 
         {unlock && (
           <div className="unlock">
@@ -230,6 +250,7 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
             onPosted={() => setPosting(false)}
             defaultState={state}
             unlock={unlock}
+            openChat={setChat}
           />
           {days.map((d) => (
             <section key={d}>
@@ -262,10 +283,10 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
           <div className="sheet">
             <h2>What do you want to drop?</h2>
             <div className="choices">
-              <button type="button" className="choice" onClick={() => { setChoosing(false); setAdding(true); }}>
+              <button type="button" className="choice" data-t="festival" onClick={() => { setChoosing(false); setAdding(true); }}>
                 <b>An event</b><span>Party, festival, carol, owambe. Anything happening.</span>
               </button>
-              <button type="button" className="choice" onClick={() => { setChoosing(false); setPosting(true); }}>
+              <button type="button" className="choice" data-t="have" onClick={() => { setChoosing(false); setPosting(true); }}>
                 <b>Free food</b><span>Share food you have, or ask for some.</span>
               </button>
             </div>
@@ -284,6 +305,7 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
         }}
       />
       <AuthSheets />
+      <ChatSheet pingId={chat} onClose={() => setChat(null)} />
       {message && <div className="toast" role="status">{message}</div>}
     </>
   );

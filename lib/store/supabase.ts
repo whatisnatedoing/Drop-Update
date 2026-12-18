@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { UserError } from "../errors";
-import type { EventItem, Notices, Offer, Overview } from "../types";
+import type { AdminChatMessage, Chat, EventItem, Notices, Offer, Overview } from "../types";
 import type { Store } from "./types";
 
 type Row = Omit<EventItem, "photos"> & { photos: { id: string; file: string; mine: boolean }[] };
@@ -63,6 +63,11 @@ export function supabaseStore(url: string, secretKey: string): Store {
     reportOffer: async (id, user) => void (await rpc("report_offer", { p_id: id, p_user: user })),
     notices: async (user) => await rpc<Notices>("notices", { p_user: user }),
     markRead: async (user) => void (await rpc("mark_notices_read", { p_user: user })),
+
+    chat: (user, pingId) => rpc<Chat>("chat_get", { p_user: user, p_ping: pingId }),
+    sendChat: async (who, pingId, body) => void (await rpc("chat_send", { p_user: who.id, p_ping: pingId, p_name: who.name, p_body: body })),
+    reportChat: async (user, pingId) => void (await rpc("chat_report", { p_user: user, p_ping: pingId })),
+    adminChat: async (pingId) => (await rpc<{ messages: AdminChatMessage[] }>("admin_chat", { p_ping: pingId })).messages,
 
     async overview() {
       const o = await rpc<Omit<Overview, "reported_photos"> & { reported_photos: (Omit<Overview["reported_photos"][number], "url"> & { file: string })[] }>("admin_overview", {});

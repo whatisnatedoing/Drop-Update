@@ -35,10 +35,10 @@ function PingFields({ offer, onClose, onSend }: { offer: Offer; onClose: () => v
   }
   return (
     <form className="sheet" onSubmit={submit}>
-      <h2>{have ? `Ask for ${offer.what}` : `You get ${offer.what}?`}</h2>
+      <h2>{have ? `Ask for ${offer.what}` : `Do you have ${offer.what}?`}</h2>
       <p className="note">
         {have
-          ? `${offer.owner_name} go see your name and message. If they approve, you go see the pickup spot.`
+          ? `${offer.owner_name} will see your name and message. If they approve, you will see the pickup spot and can chat.`
           : `Tell ${offer.owner_name} where to collect it. Only ${offer.owner_name} will see this spot.`}
       </p>
       {!have && (

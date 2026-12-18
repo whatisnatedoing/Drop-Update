@@ -239,11 +239,13 @@ create table if not exists public.notifications (
   user_id uuid not null,
   text text not null,
   offer_id uuid, -- the post this is about: a food post or an event, see ref_kind
-  ref_kind text not null default 'offer' check (ref_kind in ('offer','event')),
+  ref_kind text not null default 'offer', -- 'offer' and 'event' point at a post, 'chat' points at a request (ping)
   read boolean not null default false,
   created_at timestamptz not null default now()
 );
-alter table public.notifications add column if not exists ref_kind text not null default 'offer' check (ref_kind in ('offer','event'));
+alter table public.notifications add column if not exists ref_kind text not null default 'offer';
+alter table public.notifications drop constraint if exists notifications_ref_kind_check;
+alter table public.notifications add constraint notifications_ref_kind_check check (ref_kind in ('offer','event','chat'));
 create index if not exists notifications_user on public.notifications (user_id, created_at desc);
 
 alter table public.offers enable row level security;
@@ -402,6 +404,80 @@ returns void language sql security definer set search_path = '' as $$
 $$;
 
 -- ---------------------------------------------------------------------------
+-- Chat. Only the person who posted and the one person they approved can use it.
+-- ---------------------------------------------------------------------------
+alter table public.pings add column if not exists chat_reported boolean not null default false;
+
+create table if not exists public.messages (
+  id uuid primary key default gen_random_uuid(),
+  ping_id uuid not null references public.pings(id) on delete cascade,
+  from_user uuid not null,
+  from_name text not null check (char_length(from_name) between 1 and 30),
+  body text not null check (char_length(body) between 1 and 500),
+  created_at timestamptz not null default now()
+);
+create index if not exists messages_ping on public.messages (ping_id, created_at);
+alter table public.messages enable row level security;
+
+create or replace function public.chat_get(p_user uuid, p_ping uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare g public.pings; o public.offers; other text;
+begin
+  select * into g from public.pings where id = p_ping;
+  if not found then raise exception 'That chat is gone.'; end if;
+  select * into o from public.offers where id = g.offer_id;
+  if p_user not in (o.owner, g.from_user) or g.status <> 'approved' then raise exception 'That chat is not open to you.'; end if;
+  other := case when p_user = o.owner then g.from_name else o.owner_name end;
+  return jsonb_build_object(
+    'what', o.what, 'other', other, 'reported', g.chat_reported,
+    'open', o.expires_at > now() - interval '2 hours',
+    'messages', (select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'mine', m.from_user = p_user, 'name', m.from_name,
+        'body', m.body, 'created_at', m.created_at) order by m.created_at), '[]'::jsonb)
+      from (select * from public.messages where ping_id = p_ping order by created_at desc limit 200) m));
+end $$;
+
+create or replace function public.chat_send(p_user uuid, p_ping uuid, p_name text, p_body text)
+returns void language plpgsql security definer set search_path = '' as $$
+declare g public.pings; o public.offers; other uuid; body text := trim(p_body); who text;
+begin
+  select * into g from public.pings where id = p_ping;
+  if not found then raise exception 'That chat is gone.'; end if;
+  select * into o from public.offers where id = g.offer_id;
+  if p_user not in (o.owner, g.from_user) or g.status <> 'approved' then raise exception 'That chat is not open to you.'; end if;
+  if o.expires_at <= now() - interval '2 hours' then raise exception 'This chat has closed.'; end if;
+  if char_length(body) < 1 or char_length(body) > 500 then raise exception 'Write a message of up to 500 letters.'; end if;
+  if (select count(*) from public.messages where from_user = p_user and created_at > now() - interval '1 minute') >= 20 then
+    raise exception 'Slow down a little.';
+  end if;
+  if (select count(*) from public.messages where ping_id = p_ping) >= 300 then raise exception 'This chat is full.'; end if;
+  insert into public.messages (ping_id, from_user, from_name, body) values (p_ping, p_user, p_name, body);
+  other := case when p_user = o.owner then g.from_user else o.owner end;
+  who := p_name || ': ' || left(body, 80);
+  -- One live notice per chat, so a busy chat does not fill the bell.
+  update public.notifications set text = who, created_at = now()
+    where user_id = other and ref_kind = 'chat' and offer_id = p_ping and not read;
+  if not found then
+    insert into public.notifications (user_id, text, offer_id, ref_kind) values (other, who, p_ping, 'chat');
+  end if;
+end $$;
+
+create or replace function public.chat_report(p_user uuid, p_ping uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  update public.pings g set chat_reported = true
+    from public.offers o
+    where g.id = p_ping and o.id = g.offer_id and p_user in (o.owner, g.from_user);
+end $$;
+
+-- Admin only: read one chat that was reported.
+create or replace function public.admin_chat(p_ping uuid)
+returns jsonb language sql stable security definer set search_path = '' as $$
+select jsonb_build_object('messages', (select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'name', m.from_name,
+  'body', m.body, 'created_at', m.created_at) order by m.created_at), '[]'::jsonb)
+  from (select * from public.messages where ping_id = p_ping order by created_at desc limit 200) m))
+$$;
+
+-- ---------------------------------------------------------------------------
 -- Admin, clean-up and account deletion. The admin page shows names, messages and
 -- activity. It never shows pickup spots or email addresses.
 -- ---------------------------------------------------------------------------
@@ -422,9 +498,13 @@ select jsonb_build_object(
   ),
   'connections', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'what', t.what, 'kind', t.kind, 'state', t.state,
       'area', t.area, 'poster', t.owner_name, 'requester', t.from_name, 'status', t.status, 'message', t.message,
-      'created_at', t.created_at) order by t.created_at desc), '[]'::jsonb)
-    from (select g.id, o.what, o.kind, o.state, o.area, o.owner_name, g.from_name, g.status, g.message, g.created_at
+      'messages', t.messages, 'created_at', t.created_at) order by t.created_at desc), '[]'::jsonb)
+    from (select g.id, o.what, o.kind, o.state, o.area, o.owner_name, g.from_name, g.status, g.message, g.created_at,
+            (select count(*) from public.messages m where m.ping_id = g.id) as messages
           from public.pings g join public.offers o on o.id = g.offer_id order by g.created_at desc limit 100) t),
+  'reported_chats', (select coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'what', o.what, 'poster', o.owner_name,
+      'requester', g.from_name, 'messages', (select count(*) from public.messages m where m.ping_id = g.id)) order by g.created_at desc), '[]'::jsonb)
+    from public.pings g join public.offers o on o.id = g.offer_id where g.chat_reported),
   'reported_events', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'title', t.title, 'owner', t.owner_name,
       'state', t.state, 'reports', t.n, 'hidden', t.n >= 3) order by t.n desc), '[]'::jsonb)
     from (select u.id, u.title, u.owner_name, u.state, (select count(*) from public.reports r where r.update_id = u.id) as n
@@ -500,6 +580,7 @@ begin
   if p_kind = 'event' then delete from public.reports where update_id = p_id;
   elsif p_kind = 'offer' then delete from public.offer_reports where offer_id = p_id;
   elsif p_kind = 'photo' then delete from public.photo_reports where photo_id = p_id;
+  elsif p_kind = 'chat' then update public.pings set chat_reported = false where id = p_id;
   end if;
 end $$;
 
@@ -526,6 +607,7 @@ begin
   delete from public.reports where device = p_user;
   delete from public.photo_reports where device = p_user;
   delete from public.offers where owner = p_user;
+  delete from public.messages where from_user = p_user;
   delete from public.pings where from_user = p_user;
   delete from public.offer_reports where user_id = p_user;
   delete from public.notifications where user_id = p_user;
@@ -538,7 +620,7 @@ begin
   for f in select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.proname in ('party_day','feed','add_update','vote','report','remove_update','react','add_photo','report_photo','remove_photo',
       'food_feed','add_offer','ping_offer','answer_ping','cancel_ping','close_offer','remove_offer','report_offer','notices','mark_notices_read',
-      'admin_overview','admin_remove_update','admin_remove_offer','admin_remove_photo','admin_clear_reports','purge_old','erase_user')
+      'chat_get','chat_send','chat_report','admin_chat','admin_overview','admin_remove_update','admin_remove_offer','admin_remove_photo','admin_clear_reports','purge_old','erase_user')
   loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
     execute format('grant execute on function %s to service_role', f);

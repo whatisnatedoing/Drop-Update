@@ -7,3 +7,6 @@ export const TYPES = ["Party", "Festival", "Concert", "Wedding", "Church / carol
 export const FOOD: Record<Food, string> = { food: "Food available", drinks: "Drinks only", paid: "Food for sale" };
 
 export const ENTRY: Record<Entry, string> = { free: "Free entry", ticket: "Ticket", invite: "Invite only" };
+
+/** The colour key for each kind of event (see data-t in globals.css). */
+export const TYPE_KEY: Record<string, string> = { "Party": "party", "Festival": "festival", "Concert": "concert", "Wedding": "wedding", "Church / carol": "church", "Food fair": "foodfair", "Giveaway": "giveaway" };

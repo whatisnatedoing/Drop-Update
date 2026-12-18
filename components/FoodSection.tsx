@@ -9,7 +9,7 @@ import OfferForm from "./OfferForm";
 import { ApproveSheet, PingSheet } from "./OfferSheets";
 
 /** The food posts in the feed, and the sheets for posting, pinging and approving. */
-export default function FoodSection({ offers, refresh, toast, posting, onPosted, defaultState, unlock }: {
+export default function FoodSection({ offers, refresh, toast, posting, onPosted, defaultState, unlock, openChat }: {
   offers: Offer[];
   refresh: () => Promise<void>;
   toast: (text: string) => void;
@@ -17,6 +17,7 @@ export default function FoodSection({ offers, refresh, toast, posting, onPosted,
   onPosted: () => void;
   defaultState: string;
   unlock?: () => void;
+  openChat: (pingId: string) => void;
 }) {
   const auth = useAuth();
   const [pinging, setPinging] = useState<Offer | null>(null);
@@ -35,7 +36,8 @@ export default function FoodSection({ offers, refresh, toast, posting, onPosted,
   const actions: OfferActions = {
     unlock,
     ping: (o) => { if (auth.ensure()) setPinging(o); },
-    cancel: (o) => void act(() => api(`/api/pings/${o.my_ping!.id}`, "POST", { action: "cancel" }), "Ping cancelled"),
+    chat: openChat,
+    cancel: (o) => void act(() => api(`/api/pings/${o.my_ping!.id}`, "POST", { action: "cancel" }), "Request cancelled"),
     answer: (o, g, approve) => {
       if (!approve) return void act(() => api(`/api/pings/${g.id}`, "POST", { action: "decline" }), "Declined");
       // Accepting someone who is offering food needs no spot. Approving someone who wants your food does.
@@ -50,7 +52,7 @@ export default function FoodSection({ offers, refresh, toast, posting, onPosted,
   async function postOffer(offer: NewOffer) {
     await api("/api/food", "POST", offer);
     onPosted();
-    toast("Posted");
+    toast("Dropped");
     await refresh();
   }
 
@@ -72,7 +74,7 @@ export default function FoodSection({ offers, refresh, toast, posting, onPosted,
         onSend={async (message, place) => {
           await api(`/api/food/${pinging!.id}`, "POST", { action: "ping", message, place });
           setPinging(null);
-          toast("Ping sent");
+          toast("Request sent");
           await refresh();
         }}
       />

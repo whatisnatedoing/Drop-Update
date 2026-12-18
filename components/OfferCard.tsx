@@ -10,6 +10,7 @@ export interface OfferActions {
   /** Present when a signed-out person can be asked to sign in. */
   unlock?: () => void;
   ping: (offer: Offer) => void;
+  chat: (pingId: string) => void;
   cancel: (offer: Offer) => void;
   answer: (offer: Offer, ping: PingItem, approve: boolean) => void;
   close: (offer: Offer) => void;
@@ -37,12 +38,16 @@ export default function OfferCard({ offer: o, index, actions }: { offer: Offer; 
   const mine = o.my_ping;
 
   return (
-    <article className="event offer" id={`o-${o.id}`}>
-      <div className="top">
-        <span className={`kind ${o.kind}`}>{have ? "Has food" : "Needs food"}</span>
-        {o.owner_name && <span>{o.owner_name}</span>}
+    <article className="event offer" id={`o-${o.id}`} data-t={o.kind}>
+      <div className="band">
+        <div className="what">
+          <b className="big">{have ? "Free food" : "Food wanted"}</b>
+          {o.owner_name && <span>{have ? "Shared by" : "Asked by"} {o.owner_name}</span>}
+        </div>
         <span className="ends">{left(o.expires_at)}</span>
       </div>
+
+      <div className="ticket">
       <h3>{o.what}</h3>
       <p className="where"><Icon name="pin" size={18} /><span>{o.area}, {o.state}</span></p>
       {o.note && <p className="note">{o.note}</p>}
@@ -69,6 +74,11 @@ export default function OfferCard({ offer: o, index, actions }: { offer: Offer; 
                   {g.message && <p className="quote">“{g.message}”</p>}
                   {!have && g.place && <Spot label={`${g.from_name} can collect from`} place={g.place} state={o.state} />}
                   {have && g.status === "approved" && <Spot label="Spot you shared" place={g.place} state={o.state} />}
+                  {g.status === "approved" && (
+                    <div className="row">
+                      <button type="button" className="pill go" onClick={() => actions.chat(g.id)}>Chat with {g.from_name}</button>
+                    </div>
+                  )}
                   {g.status === "pending" && (
                     <div className="row">
                       <button type="button" className="pill go" onClick={() => actions.answer(o, g, true)}>{have ? "Approve" : "Accept"}</button>
@@ -93,7 +103,8 @@ export default function OfferCard({ offer: o, index, actions }: { offer: Offer; 
           {mine.status === "declined" && <p className="status no">{o.owner_name} cannot do this one. Try another post.</p>}
           {!have && mine.status !== "declined" && mine.place && <Spot label="Spot you shared" place={mine.place} state={o.state} />}
           <div className="row">
-            {mine.status !== "declined" && <button type="button" className="pill" onClick={() => actions.cancel(o)}>Cancel ping</button>}
+            {mine.status === "approved" && <button type="button" className="pill go" onClick={() => actions.chat(mine.id)}>Chat with {o.owner_name}</button>}
+            {mine.status !== "declined" && <button type="button" className="pill" onClick={() => actions.cancel(o)}>Cancel request</button>}
             <button type="button" className="link small spread" onClick={() => (armed ? actions.report(o) : setArmed(true))}>{armed ? "Tap again to report" : "Report"}</button>
           </div>
         </>
@@ -103,6 +114,7 @@ export default function OfferCard({ offer: o, index, actions }: { offer: Offer; 
           <button type="button" className="link small spread" onClick={() => (armed ? actions.report(o) : setArmed(true))}>{armed ? "Tap again to report" : "Report"}</button>
         </div>
       )}
+      </div>
     </article>
   );
 }

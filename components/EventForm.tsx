@@ -82,7 +82,7 @@ function Fields({ defaultState, onClose, onSubmit }: Omit<Parameters<typeof Even
       <label className="check"><input type="checkbox" required />This event is open to the public, or the organiser says I can share it.</label>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
-        <button className="solid" disabled={busy}>{busy ? "Posting…" : "Post update"}</button>
+        <button className="solid" disabled={busy}>{busy ? "Dropping…" : "Drop update"}</button>
         <button type="button" className="plain" onClick={onClose}>Cancel</button>
       </div>
     </form>

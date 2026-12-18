@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { addDays, partyDay } from "../date";
 import { UserError } from "../errors";
 import type { AdminKind, NewEvent, Overview, Person, ReactionKind, VoteKind } from "../types";
-import { adminRemoveOffer, clearOfferReports, eraseFood, foodWorld, memoryFood, notify, notifyOnce, purgeFood } from "./memory-food";
+import { adminRemoveOffer, chatAdmin, clearOfferReports, eraseFood, foodWorld, memoryFood, notify, notifyOnce, purgeFood } from "./memory-food";
 import type { Store } from "./types";
 
 interface Picture { id: string; device: string; at: number; bytes: Uint8Array; reports: Set<string> }
@@ -129,8 +129,9 @@ export const memoryStore: Store = {
       },
       connections: w.pings.slice().sort((a, b) => b.at - a.at).slice(0, 100).flatMap((g) => {
         const o = w.offers.find((x) => x.id === g.offer);
-        return o ? [{ id: g.id, what: o.what, kind: o.kind, state: o.state, area: o.area, poster: o.owner_name, requester: g.name, status: g.status, message: g.message, created_at: iso(g.at) }] : [];
+        return o ? [{ id: g.id, what: o.what, kind: o.kind, state: o.state, area: o.area, poster: o.owner_name, requester: g.name, status: g.status, message: g.message, messages: chatAdmin.count(g.id), created_at: iso(g.at) }] : [];
       }),
+      reported_chats: chatAdmin.reported().map(({ g, o }) => ({ id: g.id, what: o.what, poster: o.owner_name, requester: g.name, messages: chatAdmin.count(g.id) })),
       reported_events: all.filter((e) => e.reports.size).map((e) => ({ id: e.id, title: e.title, owner: e.owner_name, state: e.state, reports: e.reports.size, hidden: e.reports.size >= 3 })).sort((a, b) => b.reports - a.reports),
       reported_offers: w.offers.filter((o) => o.reports.size).map((o) => ({ id: o.id, title: o.what, owner: o.owner_name, state: o.state, reports: o.reports.size, hidden: o.reports.size >= 3 })).sort((a, b) => b.reports - a.reports),
       reported_photos: all.flatMap((e) => e.photos.filter((p) => p.reports.size).map((p) => ({ id: p.id, url: `/api/photos/${p.id}`, title: e.title, reports: p.reports.size, hidden: p.reports.size >= 2 }))).sort((a, b) => b.reports - a.reports),
@@ -155,8 +156,12 @@ export const memoryStore: Store = {
       for (const e of events()) e.photos = e.photos.filter((p) => p.id !== id);
     } else adminRemoveOffer(id);
   },
+  async adminChat(pingId) {
+    return chatAdmin.read(pingId);
+  },
   async adminClear(kind: AdminKind, id) {
     if (kind === "event") find(id).reports.clear();
+    else if (kind === "chat") chatAdmin.clear(id);
     else if (kind === "photo") events().flatMap((e) => e.photos).find((p) => p.id === id)?.reports.clear();
     else clearOfferReports(id);
   },

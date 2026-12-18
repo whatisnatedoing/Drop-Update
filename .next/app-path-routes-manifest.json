@@ -1,0 +1,20 @@
+{
+  "/_global-error/page": "/_global-error",
+  "/_not-found/page": "/_not-found",
+  "/admin/page": "/admin",
+  "/api/admin/route": "/api/admin",
+  "/api/auth/practice/route": "/api/auth/practice",
+  "/api/events/[id]/photos/route": "/api/events/[id]/photos",
+  "/api/events/[id]/route": "/api/events/[id]",
+  "/api/events/route": "/api/events",
+  "/api/food/[id]/route": "/api/food/[id]",
+  "/api/food/route": "/api/food",
+  "/api/me/route": "/api/me",
+  "/api/notifications/route": "/api/notifications",
+  "/api/photos/[id]/route": "/api/photos/[id]",
+  "/api/pings/[id]/route": "/api/pings/[id]",
+  "/cookies/page": "/cookies",
+  "/icon.svg/route": "/icon.svg",
+  "/page": "/",
+  "/privacy/page": "/privacy"
+}
