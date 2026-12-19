@@ -12,6 +12,7 @@
   "/api/me/route": "/api/me",
   "/api/notifications/route": "/api/notifications",
   "/api/photos/[id]/route": "/api/photos/[id]",
+  "/api/pings/[id]/chat/route": "/api/pings/[id]/chat",
   "/api/pings/[id]/route": "/api/pings/[id]",
   "/cookies/page": "/cookies",
   "/icon.svg/route": "/icon.svg",

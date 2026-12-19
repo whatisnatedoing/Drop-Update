@@ -177,3 +177,17 @@ FAM | META SEQ | SST SEQ         | RANGE
     |          | 00000050 00000051 00000052 00000053 00000054 00000055 00000056 00000057 00000058 00000063 00000064 SST DELETED
     |          | 00000059 00000070 META DELETED
     |          | 00000017 00000035 00000069 META DELETED
+Time 2026-12-18T23:03:43.200291Z
+Commit 00000086 49432 keys in 26ms 357µs
+FAM | META SEQ | SST SEQ         | RANGE
+  0 | 00000082 | 00000081 SST    |                                                                             O                        | c44bdff4074eecdb-c44bdff4074eecdb (0 MiB, fresh, 38 bytes, 1 entries, 0 tombstones)
+  3 | 00000083 | 00000078 SST    | [==================================================================================================] | 0003fad55a70abef-fffe1f8729e7823f (0 MiB, fresh, 124180 bytes, 9514 entries, 4392 tombstones)
+  2 | 00000084 | 00000079 SST    | [==================================================================================================] | 0005ffee8faa14c0-fffdbf7d578e72a9 (5 MiB, fresh, 5282221 bytes, 14432 entries, 4392 tombstones)
+  1 | 00000085 | 00000080 SST    | [==================================================================================================] | 0005ffee8faa14c0-fffec925b18eeb5e (1 MiB, fresh, 1869593 bytes, 25485 entries, 4392 tombstones)
+    |          | 00000060 META DELETED
+Time 2026-12-19T03:22:01.615504Z
+Commit 00000092 299 keys in 24ms 937µs
+FAM | META SEQ | SST SEQ         | RANGE
+  0 | 00000090 | 00000089 SST    |                                                                             O                        | c44bdff4074eecdb-c44bdff4074eecdb (0 MiB, fresh, 38 bytes, 1 entries, 0 tombstones)
+  2 | 00000091 | 00000088 SST    |                         [============================================================]               | 3e4215678d987042-db02334e96d65708 (0 MiB, fresh, 18272 bytes, 4 entries, 0 tombstones)
+  1 | 00000092 | 00000087 SST    | [==================================================================================================] | 007e8ad2fcf45c8c-feb320dca8244f71 (0 MiB, fresh, 204948 bytes, 294 entries, 0 tombstones)

@@ -12,6 +12,7 @@
   "/api/me/route": "app/api/me/route.js",
   "/api/notifications/route": "app/api/notifications/route.js",
   "/api/photos/[id]/route": "app/api/photos/[id]/route.js",
+  "/api/pings/[id]/chat/route": "app/api/pings/[id]/chat/route.js",
   "/api/pings/[id]/route": "app/api/pings/[id]/route.js",
   "/cookies/page": "app/cookies/page.js",
   "/icon.svg/route": "app/icon.svg/route.js",

@@ -72,6 +72,14 @@
         "nxtPid": "nxtPid"
       },
       "namedRegex": "^/api/pings/(?<nxtPid>[^/]+?)(?:/)?$"
+    },
+    {
+      "page": "/api/pings/[id]/chat",
+      "regex": "^/api/pings/([^/]+?)/chat(?:/)?$",
+      "routeKeys": {
+        "nxtPid": "nxtPid"
+      },
+      "namedRegex": "^/api/pings/(?<nxtPid>[^/]+?)/chat(?:/)?$"
     }
   ],
   "staticRoutes": [

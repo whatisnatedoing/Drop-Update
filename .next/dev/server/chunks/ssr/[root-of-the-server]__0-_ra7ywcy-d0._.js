@@ -12,10 +12,14 @@ __turbopack_context__.s([
     ()=>clock,
     "dayMonth",
     ()=>dayMonth,
+    "dayNumber",
+    ()=>dayNumber,
     "daysBetween",
     ()=>daysBetween,
     "left",
     ()=>left,
+    "monthShort",
+    ()=>monthShort,
     "partyDay",
     ()=>partyDay,
     "weekdayName",
@@ -64,6 +68,8 @@ function weekend(today) {
     ];
 }
 const weekdayName = (d)=>DAYS[new Date(d).getUTCDay()];
+const dayNumber = (d)=>String(new Date(d).getUTCDate());
+const monthShort = (d)=>MONTHS[new Date(d).getUTCMonth()].slice(0, 3);
 const dayMonth = (d)=>`${new Date(d).getUTCDate()} ${MONTHS[new Date(d).getUTCMonth()]}`;
 function clock(t) {
     if (!t) return "";
@@ -131,6 +137,8 @@ const getStore = ()=>store ??= url && key ? (0, __TURBOPACK__imported__module__$
 __turbopack_context__.s([
     "adminRemoveOffer",
     ()=>adminRemoveOffer,
+    "chatAdmin",
+    ()=>chatAdmin,
     "clearOfferReports",
     ()=>clearOfferReports,
     "eraseFood",
@@ -158,7 +166,8 @@ const foodWorld = ()=>holder.dropFood ??= {
         offers: [],
         pings: [],
         notes: [],
-        users: new Map()
+        users: new Map(),
+        msgs: []
     };
 const practiceUsers = ()=>foodWorld().users;
 const HOUR = 3600e3;
@@ -187,7 +196,9 @@ function adminRemoveOffer(id) {
     if (!o) return;
     notify(o.owner, `${o.what} was removed by the Drop Update team.`, id);
     w.offers = w.offers.filter((x)=>x.id !== id);
+    const gone = new Set(w.pings.filter((x)=>x.offer === id).map((x)=>x.id));
     w.pings = w.pings.filter((x)=>x.offer !== id);
+    w.msgs = w.msgs.filter((m)=>!gone.has(m.ping));
 }
 const clearOfferReports = (id)=>foodWorld().offers.find((x)=>x.id === id)?.reports.clear();
 function eraseFood(user) {
@@ -195,6 +206,7 @@ function eraseFood(user) {
     const mine = new Set(w.offers.filter((o)=>o.owner === user).map((o)=>o.id));
     w.offers = w.offers.filter((o)=>o.owner !== user);
     w.pings = w.pings.filter((g)=>g.from !== user && !mine.has(g.offer));
+    w.msgs = w.msgs.filter((m)=>m.from !== user && w.pings.some((g)=>g.id === m.ping));
     w.notes = w.notes.filter((n)=>n.user !== user);
     for (const o of w.offers)o.reports.delete(user);
     w.users.delete(user);
@@ -204,9 +216,86 @@ function purgeFood() {
     w.offers = w.offers.filter((o)=>o.expires > Date.now() - 24 * HOUR);
     const ids = new Set(w.offers.map((o)=>o.id));
     w.pings = w.pings.filter((g)=>ids.has(g.offer));
+    w.msgs = w.msgs.filter((m)=>w.pings.some((g)=>g.id === m.ping));
     w.notes = w.notes.filter((n)=>Date.parse(n.created_at) > Date.now() - 14 * 24 * HOUR);
 }
+/** The chat a person may use: they must be the poster or the requester, and the request approved. */ function chatOf(user, pingId) {
+    const w = foodWorld();
+    const g = w.pings.find((x)=>x.id === pingId);
+    if (!g) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__["UserError"]("That chat is gone.");
+    const o = w.offers.find((x)=>x.id === g.offer);
+    if (!o) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__["UserError"]("That chat is gone.");
+    if (![
+        o.owner,
+        g.from
+    ].includes(user) || g.status !== "approved") throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__["UserError"]("That chat is not open to you.");
+    return {
+        w,
+        g,
+        o
+    };
+}
+const chatAdmin = {
+    reported: ()=>foodWorld().pings.filter((g)=>g.chatReported).map((g)=>({
+                g,
+                o: foodWorld().offers.find((x)=>x.id === g.offer)
+            })).filter((x)=>x.o),
+    count: (pingId)=>foodWorld().msgs.filter((m)=>m.ping === pingId).length,
+    clear: (pingId)=>{
+        const g = foodWorld().pings.find((x)=>x.id === pingId);
+        if (g) g.chatReported = false;
+    },
+    read: (pingId)=>foodWorld().msgs.filter((m)=>m.ping === pingId).map((m)=>({
+                id: m.id,
+                name: m.name,
+                body: m.body,
+                created_at: new Date(m.at).toISOString()
+            }))
+};
 const memoryFood = {
+    async chat (user, pingId) {
+        const { w, g, o } = chatOf(user, pingId);
+        return {
+            what: o.what,
+            other: user === o.owner ? g.name : o.owner_name,
+            reported: !!g.chatReported,
+            open: o.expires > Date.now() - 2 * HOUR,
+            messages: w.msgs.filter((m)=>m.ping === pingId).slice(-200).map((m)=>({
+                    id: m.id,
+                    mine: m.from === user,
+                    name: m.name,
+                    body: m.body,
+                    created_at: new Date(m.at).toISOString()
+                }))
+        };
+    },
+    async sendChat (who, pingId, raw) {
+        const { w, g, o } = chatOf(who.id, pingId);
+        if (o.expires <= Date.now() - 2 * HOUR) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__["UserError"]("This chat has closed.");
+        const body = raw.trim();
+        if (body.length < 1 || body.length > 500) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__["UserError"]("Write a message of up to 500 letters.");
+        if (w.msgs.filter((m)=>m.from === who.id && m.at > Date.now() - 60e3).length >= 20) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__["UserError"]("Slow down a little.");
+        if (w.msgs.filter((m)=>m.ping === pingId).length >= 300) throw new __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$errors$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__["UserError"]("This chat is full.");
+        w.msgs.push({
+            id: (0, __TURBOPACK__imported__module__$5b$externals$5d2f$node$3a$crypto__$5b$external$5d$__$28$node$3a$crypto$2c$__cjs$29$__["randomUUID"])(),
+            ping: pingId,
+            from: who.id,
+            name: who.name,
+            body,
+            at: Date.now()
+        });
+        const other = who.id === o.owner ? g.from : o.owner;
+        const text = `${who.name}: ${body.slice(0, 80)}`;
+        const live = w.notes.find((n)=>n.user === other && n.kind === "chat" && n.offer_id === pingId && !n.read);
+        if (live) Object.assign(live, {
+            text,
+            created_at: new Date().toISOString()
+        });
+        else notify(other, text, pingId, "chat");
+    },
+    async reportChat (user, pingId) {
+        chatOf(user, pingId).g.chatReported = true;
+    },
     async food (user) {
         const w = foodWorld();
         return w.offers.filter((o)=>live(o) && o.reports.size < 3 && !o.reports.has(user)).sort((a, b)=>b.at - a.at).map((o)=>{
@@ -527,10 +616,18 @@ const memoryStore = {
                         requester: g.name,
                         status: g.status,
                         message: g.message,
+                        messages: __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$memory$2d$food$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__["chatAdmin"].count(g.id),
                         created_at: iso(g.at)
                     }
                 ] : [];
             }),
+            reported_chats: __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$memory$2d$food$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__["chatAdmin"].reported().map(({ g, o })=>({
+                    id: g.id,
+                    what: o.what,
+                    poster: o.owner_name,
+                    requester: g.name,
+                    messages: __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$memory$2d$food$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__["chatAdmin"].count(g.id)
+                })),
             reported_events: all.filter((e)=>e.reports.size).map((e)=>({
                     id: e.id,
                     title: e.title,
@@ -599,8 +696,12 @@ const memoryStore = {
             for (const e of events())e.photos = e.photos.filter((p)=>p.id !== id);
         } else (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$memory$2d$food$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__["adminRemoveOffer"])(id);
     },
+    async adminChat (pingId) {
+        return __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$memory$2d$food$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__["chatAdmin"].read(pingId);
+    },
     async adminClear (kind, id) {
         if (kind === "event") find(id).reports.clear();
+        else if (kind === "chat") __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$memory$2d$food$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__["chatAdmin"].clear(id);
         else if (kind === "photo") events().flatMap((e)=>e.photos).find((p)=>p.id === id)?.reports.clear();
         else (0, __TURBOPACK__imported__module__$5b$project$5d2f$lib$2f$store$2f$memory$2d$food$2e$ts__$5b$app$2d$rsc$5d$__$28$ecmascript$29$__["clearOfferReports"])(id);
     },
@@ -762,6 +863,23 @@ function supabaseStore(url, secretKey) {
         markRead: async (user)=>void await rpc("mark_notices_read", {
                 p_user: user
             }),
+        chat: (user, pingId)=>rpc("chat_get", {
+                p_user: user,
+                p_ping: pingId
+            }),
+        sendChat: async (who, pingId, body)=>void await rpc("chat_send", {
+                p_user: who.id,
+                p_ping: pingId,
+                p_name: who.name,
+                p_body: body
+            }),
+        reportChat: async (user, pingId)=>void await rpc("chat_report", {
+                p_user: user,
+                p_ping: pingId
+            }),
+        adminChat: async (pingId)=>(await rpc("admin_chat", {
+                p_ping: pingId
+            })).messages,
         async overview () {
             const o = await rpc("admin_overview", {});
             return {
