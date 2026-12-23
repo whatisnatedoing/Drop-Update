@@ -54,7 +54,7 @@ export interface NewOffer {
   state: string;
   area: string;
   place: string; // private pickup spot, only shown to people the owner approves
-  hours: 1 | 3 | 6;
+  hours: 1 | 3 | 6 | 12 | 24;
 }
 
 export interface PingItem {

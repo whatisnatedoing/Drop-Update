@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, keep, load, shrink } from "@/lib/client";
 import { TYPES, TYPE_KEY } from "@/lib/constants";
 import { addDays, dayMonth, partyDay, weekdayName, weekend } from "@/lib/date";
-import type { EventItem, Feed, NewEvent, Notice, Offer } from "@/lib/types";
+import type { EventItem, Feed, NewEvent, Notice, Offer, OfferKind } from "@/lib/types";
 import { useAuth } from "./Auth";
 import AuthSheets from "./AuthSheets";
 import ChatSheet from "./ChatSheet";
@@ -40,6 +40,7 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
   const [choosing, setChoosing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [posting, setPosting] = useState(false);
+  const [postingKind, setPostingKind] = useState<OfferKind>("have");
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [viewing, setViewing] = useState<Viewing | null>(null);
   const [message, setMessage] = useState("");
@@ -123,7 +124,7 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
   async function postEvent(event: NewEvent) {
     await api("/api/events", "POST", event);
     setAdding(false);
-    toast("Update posted");
+    toast("Dropped");
     await refresh();
   }
 
@@ -131,7 +132,6 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
   function drop() {
     if (!auth.ensure()) return;
     if (kind === "events") setAdding(true);
-    else if (kind === "food") setPosting(true);
     else setChoosing(true);
   }
 
@@ -247,6 +247,7 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
             refresh={refresh}
             toast={toast}
             posting={posting}
+            postingKind={postingKind}
             onPosted={() => setPosting(false)}
             defaultState={state}
             unlock={unlock}
@@ -283,11 +284,16 @@ export default function DropUpdate({ initialEvents, practice, initialToday }: {
           <div className="sheet">
             <h2>What do you want to drop?</h2>
             <div className="choices">
-              <button type="button" className="choice" data-t="festival" onClick={() => { setChoosing(false); setAdding(true); }}>
-                <b>An event</b><span>Party, festival, carol, owambe. Anything happening.</span>
+              {kind !== "food" && (
+                <button type="button" className="choice" data-t="festival" onClick={() => { setChoosing(false); setAdding(true); }}>
+                  <b>An event</b><span>Party, festival, carol, owambe. Anything happening.</span>
+                </button>
+              )}
+              <button type="button" className="choice" data-t="have" onClick={() => { setChoosing(false); setPostingKind("have"); setPosting(true); }}>
+                <b>I have food</b><span>Free food you want to share.</span>
               </button>
-              <button type="button" className="choice" data-t="have" onClick={() => { setChoosing(false); setPosting(true); }}>
-                <b>Free food</b><span>Share food you have, or ask for some.</span>
+              <button type="button" className="choice" data-t="need" onClick={() => { setChoosing(false); setPostingKind("need"); setPosting(true); }}>
+                <b>I need food</b><span>Ask for something and let people with it come forward.</span>
               </button>
             </div>
             <button type="button" className="plain" onClick={() => setChoosing(false)}>Cancel</button>

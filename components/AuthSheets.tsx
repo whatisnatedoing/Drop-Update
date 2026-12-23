@@ -74,7 +74,7 @@ function SignIn() {
     return (
       <div className="sheet">
         <h2>Check your email</h2>
-        <p className="note">We sent a sign-in link to <b>{sent}</b>. Open it on this phone and you go enter. If you no see am, check spam.</p>
+        <p className="note">We sent a sign-in link to <b>{sent}</b>. Open it on this phone and you will be signed in. If you do not see it, check spam.</p>
         <div className="actions">
           <button type="button" className="plain" onClick={() => setSent("")}>Use another email</button>
           <button type="button" className="plain" onClick={() => auth.openSheet(null)}>Close</button>

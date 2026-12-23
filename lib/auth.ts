@@ -88,7 +88,7 @@ export const authConfig = () => ({ mode: authMode, url: authMode === "supabase" 
 export async function requireUser(): Promise<Person> {
   const me = await currentUser();
   if (!me) throw new AuthError("Sign in first.", "signin");
-  if (!me.name) throw new AuthError("Choose the name people go see.", "name");
+  if (!me.name) throw new AuthError("Choose the name people will see.", "name");
   return { id: me.id, name: me.name };
 }
 

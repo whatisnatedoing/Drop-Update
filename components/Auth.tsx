@@ -109,7 +109,7 @@ export function AuthProvider({ config, children }: { config: AuthConfig; childre
     async signInGoogle() {
       keep("du-signing", true);
       const { error } = await supabase().auth.signInWithOAuth({ provider: "google", options: { redirectTo: `${location.origin}/` } });
-      if (error) throw new Error("Google sign-in no work. Try the email link.");
+      if (error) throw new Error("Google sign-in did not work. Try the email link.");
     },
     async signInEmail(email) {
       keep("du-signing", true);

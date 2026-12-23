@@ -42,7 +42,7 @@ export default function OfferCard({ offer: o, index, actions }: { offer: Offer; 
       <div className="band">
         <div className="what">
           <b className="big">{have ? "Free food" : "Food wanted"}</b>
-          {o.owner_name && <span>{have ? "Shared by" : "Asked by"} {o.owner_name}</span>}
+          {o.owner_name && <span>{have ? "Shared by" : "Asked for by"} {o.owner_name}</span>}
         </div>
         <span className="ends">{left(o.expires_at)}</span>
       </div>
@@ -55,7 +55,7 @@ export default function OfferCard({ offer: o, index, actions }: { offer: Offer; 
       {o.locked ? (
         actions.unlock && (
           <div className="row">
-            <button type="button" className="pill go" onClick={actions.unlock}>Sign in to {have ? "ask for this" : "answer"}</button>
+            <button type="button" className="pill go" onClick={actions.unlock}>Sign in to {have ? "ask for this" : "help"}</button>
           </div>
         )
       ) : o.mine ? (
@@ -72,7 +72,7 @@ export default function OfferCard({ offer: o, index, actions }: { offer: Offer; 
                     {g.status !== "pending" && <span className={`state ${g.status}`}>{g.status === "approved" ? (have ? "Approved" : "Accepted") : "Declined"}</span>}
                   </div>
                   {g.message && <p className="quote">“{g.message}”</p>}
-                  {!have && g.place && <Spot label={`${g.from_name} can collect from`} place={g.place} state={o.state} />}
+                  {!have && g.place && <Spot label={`Collect from ${g.from_name} here`} place={g.place} state={o.state} />}
                   {have && g.status === "approved" && <Spot label="Spot you shared" place={g.place} state={o.state} />}
                   {g.status === "approved" && (
                     <div className="row">
@@ -96,21 +96,21 @@ export default function OfferCard({ offer: o, index, actions }: { offer: Offer; 
         </>
       ) : mine ? (
         <>
-          {mine.status === "pending" && <p className="status wait">Waiting for {o.owner_name} to answer.</p>}
+          {mine.status === "pending" && <p className="status wait">Waiting for {o.owner_name} to {have ? "answer" : "accept your offer"}.</p>}
           {mine.status === "approved" && (have
-            ? <Spot label={`${o.owner_name} approve you. Pickup spot`} place={mine.place} state={o.state} />
-            : <p className="status ok">{o.owner_name} accepted. Go and meet them.</p>)}
-          {mine.status === "declined" && <p className="status no">{o.owner_name} cannot do this one. Try another post.</p>}
+            ? <Spot label="Your pickup spot" place={mine.place} state={o.state} />
+            : <p className="status ok">{o.owner_name} accepted. They will come to the spot you shared.</p>)}
+          {mine.status === "declined" && <p className="status no">{have ? `${o.owner_name} cannot do this one. Try another post.` : `${o.owner_name} did not take this offer.`}</p>}
           {!have && mine.status !== "declined" && mine.place && <Spot label="Spot you shared" place={mine.place} state={o.state} />}
           <div className="row">
             {mine.status === "approved" && <button type="button" className="pill go" onClick={() => actions.chat(mine.id)}>Chat with {o.owner_name}</button>}
-            {mine.status !== "declined" && <button type="button" className="pill" onClick={() => actions.cancel(o)}>Cancel request</button>}
+            {mine.status !== "declined" && <button type="button" className="pill" onClick={() => actions.cancel(o)}>{have ? "Cancel request" : "Withdraw offer"}</button>}
             <button type="button" className="link small spread" onClick={() => (armed ? actions.report(o) : setArmed(true))}>{armed ? "Tap again to report" : "Report"}</button>
           </div>
         </>
       ) : (
         <div className="row">
-          <button type="button" className="pill go" onClick={() => actions.ping(o)}>{have ? "Ask for this" : "I can help"}</button>
+          <button type="button" className="pill go" onClick={() => actions.ping(o)}>{have ? "Ask for this" : "I have this"}</button>
           <button type="button" className="link small spread" onClick={() => (armed ? actions.report(o) : setArmed(true))}>{armed ? "Tap again to report" : "Report"}</button>
         </div>
       )}

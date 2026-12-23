@@ -63,7 +63,7 @@ export function parseNewOffer(body: unknown): NewOffer {
   const state = text("state", "state", 30, 1);
   if (!STATES.includes(state)) throw new UserError("Choose a state.");
   const hours = Number(o.hours);
-  if (hours !== 1 && hours !== 3 && hours !== 6) throw new UserError("Choose how long it will last.");
+  if (![1, 3, 6, 12, 24].includes(hours)) throw new UserError("Choose how long it will last.");
   return {
     kind,
     what: text("what", "food", 60, 2),
@@ -71,7 +71,7 @@ export function parseNewOffer(body: unknown): NewOffer {
     state,
     area: text("area", "area", 80, 2),
     place: text("place", "pickup spot", 300),
-    hours,
+    hours: hours as NewOffer["hours"],
   };
 }
 

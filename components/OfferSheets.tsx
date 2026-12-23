@@ -11,7 +11,7 @@ export function PingSheet({ offer, onClose, onSend }: {
   onSend: (message: string, place: string) => Promise<void>;
 }) {
   return (
-    <Sheet open={!!offer} onClose={onClose} aria-label="Ask for food">
+    <Sheet open={!!offer} onClose={onClose} aria-label={offer?.kind === "need" ? "Offer food" : "Ask for food"}>
       {offer && <PingFields key={offer.id} offer={offer} onClose={onClose} onSend={onSend} />}
     </Sheet>
   );
@@ -39,17 +39,17 @@ function PingFields({ offer, onClose, onSend }: { offer: Offer; onClose: () => v
       <p className="note">
         {have
           ? `${offer.owner_name} will see your name and message. If they approve, you will see the pickup spot and can chat.`
-          : `Tell ${offer.owner_name} where to collect it. Only ${offer.owner_name} will see this spot.`}
+          : `${offer.owner_name} is looking for this. Send a spot where they can collect it. Only ${offer.owner_name} will see it.`}
       </p>
       {!have && (
-        <label>Where they can collect it
+        <label>Where they can collect it from you
           <textarea name="place" required minLength={3} maxLength={300} rows={2} placeholder="Address or Maps link" />
         </label>
       )}
       <label>Message<textarea name="message" maxLength={200} rows={2} placeholder={have ? "I can reach in 20 minutes" : "I have 2 cups, still cold"} /></label>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
-        <button className="solid" disabled={busy}>{busy ? "Sending…" : "Send request"}</button>
+        <button className="solid" disabled={busy}>{busy ? "Sending…" : have ? "Send request" : "Send offer"}</button>
         <button type="button" className="plain" onClick={onClose}>Cancel</button>
       </div>
     </form>

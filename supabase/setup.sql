@@ -280,7 +280,7 @@ $$;
 create or replace function public.add_offer(p jsonb, p_user uuid, p_name text)
 returns void language plpgsql security definer set search_path = '' as $$
 begin
-  if (p->>'hours')::int not in (1, 3, 6) then raise exception 'Choose how long it will last.'; end if;
+  if (p->>'hours')::int not in (1, 3, 6, 12, 24) then raise exception 'Choose how long it will last.'; end if;
   delete from public.offers where expires_at < now() - interval '1 day';
   if (select count(*) from public.offers where owner = p_user and created_at > now() - interval '1 hour') >= 5 then
     raise exception 'You have posted a lot. Try again in an hour.';
@@ -335,11 +335,12 @@ begin
     update public.pings set status = 'approved', place = spot where id = g.id;
     insert into public.notifications (user_id, text, offer_id) values (g.from_user,
       case when o.kind = 'have' then o.owner_name || ' approved you for ' || o.what || '. Your pickup spot is ready.'
-           else o.owner_name || ' accepted your ' || o.what || '.' end, o.id);
+           else o.owner_name || ' accepted your offer of ' || o.what || '. They will come to your spot.' end, o.id);
   else
     update public.pings set status = 'declined' where id = g.id;
     insert into public.notifications (user_id, text, offer_id) values (g.from_user,
-      o.owner_name || ' cannot do ' || o.what || ' this time.', o.id);
+      case when o.kind = 'have' then o.owner_name || ' cannot do ' || o.what || ' this time.'
+           else o.owner_name || ' did not take your offer of ' || o.what || '.' end, o.id);
   end if;
 end $$;
 
@@ -352,7 +353,8 @@ begin
   update public.pings set status = 'cancelled' where id = g.id;
   select * into o from public.offers where id = g.offer_id;
   insert into public.notifications (user_id, text, offer_id)
-  values (o.owner, g.from_name || ' cancelled their request for ' || o.what || '.', o.id);
+  values (o.owner, case when o.kind = 'have' then g.from_name || ' cancelled their request for ' || o.what || '.'
+                        else g.from_name || ' withdrew their offer of ' || o.what || '.' end, o.id);
 end $$;
 
 create or replace function public.close_offer(p_id uuid, p_user uuid)

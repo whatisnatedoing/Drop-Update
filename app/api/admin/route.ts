@@ -21,8 +21,8 @@ export const POST = (request: Request) =>
     await requireAdmin();
     const body = (await request.json().catch(() => null)) ?? {};
     const kind = kinds.find((k) => k === body.kind);
-    if (!kind || (body.action !== "remove" && body.action !== "clear")) throw new UserError("That no work.");
-    if (kind === "chat" && body.action === "remove") throw new UserError("That no work.");
+    if (!kind || (body.action !== "remove" && body.action !== "clear")) throw new UserError("That did not work.");
+    if (kind === "chat" && body.action === "remove") throw new UserError("That did not work.");
     const id = checkId(String(body.id ?? ""));
     if (body.action === "remove") await getStore().adminRemove(kind, id);
     else await getStore().adminClear(kind, id);

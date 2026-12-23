@@ -150,7 +150,7 @@ export const memoryFood: Pick<Store, "food" | "addOffer" | "ping" | "answer" | "
     const g = w.pings.find((x) => x.offer === offerId && x.from === who.id);
     if (g) {
       if (g.status === "pending" || g.status === "approved") throw new UserError("You already asked for this one.");
-      if (g.status === "declined") throw new UserError("This one no work out.");
+      if (g.status === "declined") throw new UserError("This one did not work out.");
       Object.assign(g, { status: "pending", name: who.name, message, place: spot, at: Date.now() });
     } else {
       w.pings.push({ id: randomUUID(), offer: offerId, from: who.id, name: who.name, message, place: spot, status: "pending", at: Date.now() });
@@ -168,10 +168,10 @@ export const memoryFood: Pick<Store, "food" | "addOffer" | "ping" | "answer" | "
       const spot = o.kind === "have" ? place.trim() || o.place.trim() : g.place;
       if (spot.length < 3) throw new UserError("Add the pickup spot.");
       Object.assign(g, { status: "approved", place: spot });
-      notify(g.from, o.kind === "have" ? `${o.owner_name} approved you for ${o.what}. Your pickup spot is ready.` : `${o.owner_name} accepted your ${o.what}.`, o.id);
+      notify(g.from, o.kind === "have" ? `${o.owner_name} approved you for ${o.what}. Your pickup spot is ready.` : `${o.owner_name} accepted your offer of ${o.what}. They will come to your spot.`, o.id);
     } else {
       g.status = "declined";
-      notify(g.from, `${o.owner_name} cannot do ${o.what} this time.`, o.id);
+      notify(g.from, o.kind === "have" ? `${o.owner_name} cannot do ${o.what} this time.` : `${o.owner_name} did not take your offer of ${o.what}.`, o.id);
     }
   },
   async cancelPing(pingId, user) {
@@ -179,7 +179,7 @@ export const memoryFood: Pick<Store, "food" | "addOffer" | "ping" | "answer" | "
     if (!g) return;
     g.status = "cancelled";
     const o = offerOf(g.offer);
-    notify(o.owner, `${g.name} cancelled their request for ${o.what}.`, o.id);
+    notify(o.owner, o.kind === "have" ? `${g.name} cancelled their request for ${o.what}.` : `${g.name} withdrew their offer of ${o.what}.`, o.id);
   },
   async closeOffer(id, user) {
     const w = foodWorld();

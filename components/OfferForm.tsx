@@ -6,24 +6,24 @@ import type { NewOffer, OfferKind } from "@/lib/types";
 import Choices from "./Choices";
 import Sheet from "./Sheet";
 
-const KINDS = { have: "I have food", need: "I need food" };
-const HOURS = { "1": "1 hour", "3": "3 hours", "6": "6 hours" };
+const HOURS = { "1": "1 hour", "3": "3 hours", "6": "6 hours", "12": "12 hours", "24": "1 day" };
 
-export default function OfferForm({ open, defaultState, onClose, onSubmit }: {
+export default function OfferForm({ open, kind, defaultState, onClose, onSubmit }: {
   open: boolean;
+  kind: OfferKind;
   defaultState: string;
   onClose: () => void;
   onSubmit: (offer: NewOffer) => Promise<void>;
 }) {
   return (
-    <Sheet open={open} onClose={onClose} aria-label="Drop food">
-      {open && <Fields defaultState={defaultState} onClose={onClose} onSubmit={onSubmit} />}
+    <Sheet open={open} onClose={onClose} aria-label={kind === "have" ? "Drop food" : "Ask for food"}>
+      {open && <Fields kind={kind} defaultState={defaultState} onClose={onClose} onSubmit={onSubmit} />}
     </Sheet>
   );
 }
 
-function Fields({ defaultState, onClose, onSubmit }: Omit<Parameters<typeof OfferForm>[0], "open">) {
-  const [kind, setKind] = useState<OfferKind>("have");
+function Fields({ kind, defaultState, onClose, onSubmit }: Omit<Parameters<typeof OfferForm>[0], "open">) {
+  const have = kind === "have";
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -36,7 +36,7 @@ function Fields({ defaultState, onClose, onSubmit }: Omit<Parameters<typeof Offe
     try {
       await onSubmit({
         kind, what: value("what"), note: value("note"), state: value("state"), area: value("area"),
-        place: kind === "have" ? value("place") : "", hours: Number(value("hours")) as NewOffer["hours"],
+        place: have ? value("place") : "", hours: Number(value("hours")) as NewOffer["hours"],
       });
     } catch (err) {
       setError((err as Error).message);
@@ -46,10 +46,12 @@ function Fields({ defaultState, onClose, onSubmit }: Omit<Parameters<typeof Offe
 
   return (
     <form className="sheet" onSubmit={submit}>
-      <h2>Drop food</h2>
-      <Choices legend="What do you want to do?" name="kind" options={KINDS} value={kind} onChange={(v) => setKind(v as OfferKind)} />
-      <label>{kind === "have" ? "What you have" : "What you need"}
-        <input name="what" required minLength={2} maxLength={60} placeholder={kind === "have" ? "Jollof rice, 10 plates" : "Kunu, suya, anything"} />
+      <h2>{have ? "Drop food" : "Ask for food"}</h2>
+      <p className="note">{have
+        ? "Tell people what you are sharing. They ask, and you pick who gets it."
+        : "Say what you are looking for. People who have it will offer, and you pick one."}</p>
+      <label>{have ? "What you have" : "What you are looking for"}
+        <input name="what" required minLength={2} maxLength={60} placeholder={have ? "Jollof rice, 10 plates" : "Kunu, suya, anything"} />
       </label>
       <div className="two">
         <label>State
@@ -58,20 +60,22 @@ function Fields({ defaultState, onClose, onSubmit }: Omit<Parameters<typeof Offe
             {STATES.map((s) => <option key={s}>{s}</option>)}
           </select>
         </label>
-        <label>Area<input name="area" required minLength={2} maxLength={80} placeholder="Yaba, Wuse 2…" /></label>
+        <label>{have ? "Area" : "Area you can reach"}<input name="area" required minLength={2} maxLength={80} placeholder="Yaba, Wuse 2…" /></label>
       </div>
-      {kind === "have" && (
+      {have && (
         <label>Pickup spot
-          <textarea name="place" maxLength={300} rows={2} placeholder="Address or Maps link. Only people you approve go see am." />
+          <textarea name="place" maxLength={300} rows={2} placeholder="Address or Maps link. Only people you approve will see it." />
         </label>
       )}
-      <label>Note<textarea name="note" maxLength={200} rows={2} placeholder="Bring your own container, come before 6pm" /></label>
-      <Choices legend="Stay up for" name="hours" options={HOURS} initial="3" />
-      <label className="check"><input type="checkbox" required />This food is free. No selling.</label>
-      <p className="note small">Meet in a public place if you can. Nobody sees your exact spot until you approve them.</p>
+      <label>Note<textarea name="note" maxLength={200} rows={2} placeholder={have ? "Bring your own container, come before 6pm" : "Anywhere near Ikeja is fine. No pork."} /></label>
+      <Choices legend={have ? "Stay up for" : "Keep this open for"} name="hours" options={HOURS} initial="3" />
+      <label className="check"><input type="checkbox" required />{have ? "This food is free. No selling." : "I am asking for free food only."}</label>
+      <p className="note small">{have
+        ? "Meet in a public place if you can. Nobody sees your exact spot until you approve them."
+        : "Meet in a public place if you can. People who offer send you a spot to collect from. Only you see it."}</p>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">
-        <button className="solid" disabled={busy}>{busy ? "Dropping…" : "Drop food"}</button>
+        <button className="solid" disabled={busy}>{busy ? (have ? "Dropping…" : "Posting…") : have ? "Drop food" : "Ask for food"}</button>
         <button type="button" className="plain" onClick={onClose}>Cancel</button>
       </div>
     </form>

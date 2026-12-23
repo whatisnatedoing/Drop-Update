@@ -131,4 +131,4 @@ In a production build it stays closed unless you set `PRACTICE_ADMIN=1`.
 - A pickup spot is only returned to the person who posted and the one person they approved.
 - Notifications show in the bell while the app is open (checked every 20 seconds).
   There are no push notifications or emails yet.
-- Food posts disappear after 1, 3 or 6 hours.
+- Food posts disappear after 1, 3, 6, 12 or 24 hours (the poster chooses).
